@@ -1,9 +1,7 @@
-import { factories } from "@strapi/strapi";
+/**
+ * shelf route
+ */
 
-export default factories.createCoreRouter("api::shelf.shelf", {
-  config: {
-    create: { policies: ["global::is-library-staff"] },
-    update: { policies: ["global::is-library-staff"] },
-    delete: { policies: ["global::is-library-staff"] },
-  },
-});
+import { factories } from '@strapi/strapi';
+
+export default factories.createCoreRouter('api::shelf.shelf');

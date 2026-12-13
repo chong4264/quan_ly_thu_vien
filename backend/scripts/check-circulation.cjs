@@ -184,7 +184,17 @@ async function main() {
   await request('/patrons/lookup?q=CHECK', reader.token, 'GET', undefined, 403);
   await request('/loans/admin-list', reader.token, 'GET', undefined, 403);
   await request('/loans/checkout', reader.token, 'POST', { patronBarcode: patron.cardBarcode, copyBarcodes: [copies[5].barcode] }, 403);
-  verify('Unused patrons can be removed; loan dashboard and staff permissions match loan records');
+  await request('/stats/dashboard', reader.token, 'GET', undefined, 403);
+  await request('/stats', reader.token, 'GET', undefined, 403);
+  const [dashA, dashB] = await Promise.all([
+    request('/stats/dashboard', staff.token),
+    request('/stats/snapshot', staff.token, 'POST', {}),
+  ]);
+  assert.ok(dashA.snapshotId);
+  assert.equal(dashB.data.documentId, dashA.snapshotId);
+  const savedStats = await request('/stats', staff.token);
+  assert.equal(savedStats.data.filter((s) => s.snapshotDate === dashA.today).length, 1);
+  verify('Unused patrons can be removed; loan dashboard, staff permissions, and daily stat snapshots match loan records');
   console.log(`Completed ${checks} integration groups in disposable PostgreSQL database.`);
 }
 

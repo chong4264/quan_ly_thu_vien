@@ -1,6 +1,5 @@
 import { factories } from "@strapi/strapi";
 import { todayStr } from "../../../utils/library";
-import { createLibraryAnalytics } from "../../../utils/library-analytics";
 
 export default factories.createCoreController("api::loan.loan", ({ strapi }) => ({
   // ==========================================
@@ -186,13 +185,5 @@ export default factories.createCoreController("api::loan.loan", ({ strapi }) => 
       })),
       librarian: loan.librarian?.username || null,
     };
-  },
-
-  async dashboard(ctx) {
-    ctx.body = await createLibraryAnalytics(strapi).dashboard();
-  },
-
-  async reports(ctx) {
-    ctx.body = await createLibraryAnalytics(strapi).reports(ctx.query);
   },
 }));
