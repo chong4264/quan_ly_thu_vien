@@ -52,6 +52,17 @@ export default factories.createCoreController('api::patron.patron', ({ strapi })
     staff(ctx);
     ctx.body = await createPatronManagement(strapi).remove(ctx.params.documentId);
   },
+  async staffToggleLock(ctx) {
+    staff(ctx);
+    const patron = await docs(strapi, UID.patron).findOne({ documentId: ctx.params.documentId });
+    if (!patron) return ctx.notFound('Không tìm thấy độc giả');
+    const nextStatus = patron.cardStatus === 'locked' ? 'active' : 'locked';
+    await docs(strapi, UID.patron).update({
+      documentId: patron.documentId,
+      data: { cardStatus: nextStatus },
+    });
+    ctx.body = { documentId: patron.documentId, cardStatus: nextStatus };
+  },
   async lookup(ctx) {
     const { barcode, q } = ctx.query as { barcode?: string; q?: string };
     ctx.body = await strapi.service('api::patron.patron').lookup({ barcode, q });
