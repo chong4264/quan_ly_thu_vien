@@ -13,22 +13,32 @@ const UID = {
   setting: "api::library-setting.library-setting",
 } as const;
 
-// ---- Hàm tiện ích ngày giờ (dữ liệu luôn tương đối so với hôm nay) ----
+const USER_UID = "plugin::users-permissions.user";
+const ROLE_UID = "plugin::users-permissions.role";
+
+// ---- Hàm tiện ích ngày giờ ----
 const daysFromNow = (n: number) => new Date(Date.now() + n * 86400000);
 const iso = (n: number) => daysFromNow(n).toISOString();
 const dateOnly = (n: number) => daysFromNow(n).toISOString().slice(0, 10);
 
 export async function seedExtra(strapi: Core.Strapi) {
   const docs = (uid: string) => strapi.documents(uid as any) as any;
+
   const isEmpty = async (uid: string) =>
     (await docs(uid).findMany({ limit: 1 })).length === 0;
+
   const create = async (uid: string, data: Record<string, any>) =>
     docs(uid).create({ data });
 
-  try {
-    console.log("🌱 Đang khởi tạo dữ liệu mẫu cho các bảng còn lại...");
+  const userQuery = strapi.db.query(USER_UID);
+  const roleQuery = strapi.db.query(ROLE_UID);
 
-    // ───────────── 1. SHELF (5) ─────────────
+  try {
+    console.log("🌱 Đang khởi tạo dữ liệu mẫu...");
+
+    // =====================================================
+    // 1. SHELF
+    // =====================================================
     if (await isEmpty(UID.shelf)) {
       const shelves = [
         {
@@ -62,34 +72,46 @@ export async function seedExtra(strapi: Core.Strapi) {
           description: "Kệ sách tham khảo, từ điển",
         },
       ];
-      for (const s of shelves) await create(UID.shelf, s);
+
+      for (const s of shelves) {
+        await create(UID.shelf, s);
+      }
+
       console.log("✅ Đã tạo 5 kệ sách");
     }
+
     const shelfList = await docs(UID.shelf).findMany({ limit: 100 });
+
     const shelfId = (code: string) =>
       shelfList.find((s: any) => s.code === code)?.documentId;
 
-    // Gắn kệ cho danh mục và đầu sách đã seed ở index.ts (nếu chưa có)
+    // Gắn kệ cho danh mục và sách
     const catShelf: Record<string, string> = {
       CAT001: "VH-01",
       CAT002: "CN-01",
       CAT003: "TL-01",
     };
+
     const cats = await docs(UID.category).findMany({
       populate: ["shelf"],
       limit: 100,
     });
+
     for (const c of cats) {
       const sid = shelfId(catShelf[c.code]);
+
       if (!sid || c.shelf) continue;
+
       await docs(UID.category).update({
         documentId: c.documentId,
         data: { shelf: sid },
       });
+
       const books = await docs(UID.book).findMany({
         filters: { category: { documentId: c.documentId } },
         limit: 100,
       });
+
       for (const b of books) {
         await docs(UID.book).update({
           documentId: b.documentId,
@@ -98,7 +120,9 @@ export async function seedExtra(strapi: Core.Strapi) {
       }
     }
 
-    // ───────────── 2. PATRON-TYPE (4) ─────────────
+    // =====================================================
+    // 2. PATRON TYPE
+    // =====================================================
     if (await isEmpty(UID.patronType)) {
       const types = [
         {
@@ -130,14 +154,22 @@ export async function seedExtra(strapi: Core.Strapi) {
           renewDays: 14,
         },
       ];
-      for (const t of types) await create(UID.patronType, t);
+
+      for (const t of types) {
+        await create(UID.patronType, t);
+      }
+
       console.log("✅ Đã tạo 4 đối tượng độc giả");
     }
+
     const typeList = await docs(UID.patronType).findMany({ limit: 100 });
+
     const typeId = (name: string) =>
       typeList.find((t: any) => t.name === name)?.documentId;
 
-    // ───────────── 3. COPY (5) – trỏ tới sách đã seed ở index.ts ─────────────
+    // =====================================================
+    // 3. COPY
+    // =====================================================
     const findBook = async (isbn: string) =>
       (
         await docs(UID.book).findMany({
@@ -189,15 +221,19 @@ export async function seedExtra(strapi: Core.Strapi) {
           shelf: "TL-01",
         },
       ];
+
       for (const c of copies) {
         const book = await findBook(c.isbn);
+
         if (!book) {
           console.warn(
             `⚠️ Không thấy sách ISBN ${c.isbn}, bỏ qua bản sao ${c.accessionNo}`,
           );
           continue;
         }
+
         const { isbn, shelf, ...rest } = c;
+
         await create(UID.copy, {
           ...rest,
           importedAt: dateOnly(-120),
@@ -205,10 +241,13 @@ export async function seedExtra(strapi: Core.Strapi) {
           shelf: shelfId(shelf),
         });
       }
+
       console.log("✅ Đã tạo 5 bản sao");
     }
 
-    // ───────────── 4. PATRON (5) ─────────────
+    // =====================================================
+    // 4. PATRON
+    // =====================================================
     if (await isEmpty(UID.patron)) {
       const patrons = [
         {
@@ -216,7 +255,7 @@ export async function seedExtra(strapi: Core.Strapi) {
           fullName: "Nguyễn Minh Anh",
           className: "10A1",
           cardBarcode: "CARD-0001",
-          email: "minhanh@truonghoc.edu.vn",
+          email: "user@gmail.com",
           phone: "0901000001",
           parentName: "Nguyễn Văn Hùng",
           parentPhone: "0912000001",
@@ -287,61 +326,181 @@ export async function seedExtra(strapi: Core.Strapi) {
           type: "Giáo viên",
         },
       ];
+
       for (const p of patrons) {
         const { type, ...rest } = p;
-        await create(UID.patron, { ...rest, patronType: typeId(type) });
+
+        await create(UID.patron, {
+          ...rest,
+          patronType: typeId(type),
+        });
       }
+
       console.log("✅ Đã tạo 5 độc giả");
     }
-    const patronList = await docs(UID.patron).findMany({ limit: 100 });
+
+    // Lấy danh sách Patron hiện có
+    const patronList = await docs(UID.patron).findMany({
+      limit: 100,
+      populate: ["user"],
+    });
+
     const patronId = (code: string) =>
       patronList.find((p: any) => p.studentCode === code)?.documentId;
 
-    // ───────────── 5. LIBRARY-SETTING (single type) ─────────────
+    // =====================================================
+    // 5. TẠO / CẬP NHẬT TÀI KHOẢN ĐỘC GIẢ
+    // =====================================================
+
+    // Tìm role Reader theo type
+    const readerRole: any = await roleQuery.findOne({
+      where: { type: "reader" },
+    });
+
+    if (!readerRole) {
+      throw new Error(
+        'Không tìm thấy role có type "reader". Hãy kiểm tra role trong Users & Permissions.',
+      );
+    }
+
+    const userService = strapi.plugin("users-permissions").service("user");
+
+    for (const patron of patronList) {
+      if (!patron.email) {
+        console.warn(
+          `⚠️ Patron ${patron.studentCode} chưa có email, bỏ qua tạo tài khoản`,
+        );
+        continue;
+      }
+
+      let user: any = await userQuery.findOne({
+        where: { email: patron.email },
+      });
+
+      // Nếu chưa có tài khoản thì tạo mới
+      if (!user) {
+        const username = patron.email.split("@")[0];
+
+        user = await userService.add({
+          username,
+          email: patron.email,
+          password: "user123",
+          provider: "local",
+          confirmed: true,
+          blocked: false,
+          role: readerRole.id,
+        });
+
+        console.log(`✅ Đã tạo tài khoản độc giả: ${patron.email}`);
+      } else {
+        // Nếu đã có tài khoản thì cập nhật role Reader
+        await userQuery.update({
+          where: { id: user.id },
+          data: {
+            role: readerRole.id,
+            confirmed: true,
+            blocked: false,
+          },
+        });
+
+        user = await userQuery.findOne({
+          where: { id: user.id },
+        });
+
+        console.log(`✅ Đã cập nhật role Reader: ${patron.email}`);
+      }
+
+      // Liên kết tài khoản User với Patron
+      if (!user?.documentId) {
+        console.warn(
+          `⚠️ Không lấy được documentId của user ${patron.email}, không thể liên kết Patron`,
+        );
+        continue;
+      }
+
+      await docs(UID.patron).update({
+        documentId: patron.documentId,
+        data: {
+          user: user.documentId,
+        },
+      });
+
+      console.log(`🔗 Đã liên kết ${patron.studentCode} với ${patron.email}`);
+    }
+
+    // =====================================================
+    // 6. TẠO / CẬP NHẬT TÀI KHOẢN THỦ THƯ
+    // =====================================================
+
+    // Tìm role Thủ thư theo tên
+    const librarianRole: any = await roleQuery.findOne({
+      where: { name: "Thủ thư" },
+    });
+
+    if (!librarianRole) {
+      throw new Error(
+        'Không tìm thấy role "Thủ thư". Hãy tạo role này trong Users & Permissions trước.',
+      );
+    }
+
+    let librarian: any = await userQuery.findOne({
+      where: { email: "thuthu@truonghoc.edu.vn" },
+    });
+
+    if (!librarian) {
+      librarian = await userService.add({
+        username: "thuthu",
+        email: "thuthu@truonghoc.edu.vn",
+        password: "admin123",
+        provider: "local",
+        confirmed: true,
+        blocked: false,
+        role: librarianRole.id,
+      });
+
+      console.log("✅ Đã tạo tài khoản thủ thư");
+    } else {
+      // Cập nhật role cho tài khoản thủ thư đã tồn tại
+      await userQuery.update({
+        where: { id: librarian.id },
+        data: {
+          role: librarianRole.id,
+          confirmed: true,
+          blocked: false,
+        },
+      });
+
+      librarian = await userQuery.findOne({
+        where: { id: librarian.id },
+      });
+
+      console.log("✅ Đã cập nhật role Thủ thư");
+    }
+
+    const librarianId = librarian?.documentId;
+    const lib = librarianId ? { librarian: librarianId } : {};
+
+    // =====================================================
+    // 7. LIBRARY SETTING
+    // =====================================================
     if (!(await docs(UID.setting).findFirst())) {
       await create(UID.setting, {
         finePerDay: 1000,
-        damageCompensationRate: 20,
+        scratchedCompensationAmount: 20000,
+        damagedCompensationAmount: 50000,
         lostCompensationRate: 100,
         autoLockAfterDays: 30,
         remindBeforeDays: 2,
         overdueRemindEvery: "daily",
       });
+
       console.log("✅ Đã tạo cấu hình hệ thống");
     }
 
-    // ───────────── 6. LOAN (4) + LOAN-ITEM (5) + RETURN-RECEIPT (3) ─────────────
+    // =====================================================
+    // 8. LOAN + LOAN ITEM + RETURN RECEIPT
+    // =====================================================
     if (await isEmpty(UID.loan)) {
-      // Thủ thư (user của Users & Permissions) – mật khẩu demo: Thuthu@123
-      let librarianId: string | undefined;
-      try {
-        const userQuery = strapi.db.query("plugin::users-permissions.user");
-        let librarian: any = await userQuery.findOne({
-          where: { email: "thuthu@truonghoc.edu.vn" },
-        });
-        if (!librarian) {
-          const role: any = await strapi.db
-            .query("plugin::users-permissions.role")
-            .findOne({ where: { type: "authenticated" } });
-          librarian = await strapi
-            .plugin("users-permissions")
-            .service("user")
-            .add({
-              username: "thuthu",
-              email: "thuthu@truonghoc.edu.vn",
-              password: "admin123",
-              provider: "local",
-              confirmed: true,
-              blocked: false,
-              role: role?.id,
-            });
-        }
-        librarianId = librarian?.documentId;
-      } catch (e: any) {
-        console.warn("⚠️ Không tạo được tài khoản thủ thư mẫu:", e.message);
-      }
-      const lib = librarianId ? { librarian: librarianId } : {};
-
       const copyId = async (accessionNo: string) =>
         (
           await docs(UID.copy).findMany({
@@ -359,6 +518,7 @@ export async function seedExtra(strapi: Core.Strapi) {
         patron: patronId("HS2024001"),
         ...lib,
       });
+
       const loanB = await create(UID.loan, {
         code: "PM-0002",
         loanedAt: iso(-20),
@@ -367,6 +527,7 @@ export async function seedExtra(strapi: Core.Strapi) {
         patron: patronId("HS2023014"),
         ...lib,
       });
+
       const loanC = await create(UID.loan, {
         code: "PM-0003",
         loanedAt: iso(-25),
@@ -375,6 +536,7 @@ export async function seedExtra(strapi: Core.Strapi) {
         patron: patronId("HS2022007"),
         ...lib,
       });
+
       const loanD = await create(UID.loan, {
         code: "PM-0004",
         loanedAt: iso(-30),
@@ -395,6 +557,7 @@ export async function seedExtra(strapi: Core.Strapi) {
         loan: loanA.documentId,
         copy: await copyId("DKCB-0001"),
       });
+
       const item1 = await create(UID.loanItem, {
         dueDate: dateOnly(-6),
         returnedAt: iso(-8),
@@ -407,6 +570,7 @@ export async function seedExtra(strapi: Core.Strapi) {
         loan: loanB.documentId,
         copy: await copyId("DKCB-0002"),
       });
+
       await create(UID.loanItem, {
         dueDate: dateOnly(-11),
         renewCount: 1,
@@ -417,6 +581,7 @@ export async function seedExtra(strapi: Core.Strapi) {
         loan: loanC.documentId,
         copy: await copyId("DKCB-0003"),
       });
+
       const item3 = await create(UID.loanItem, {
         dueDate: dateOnly(-16),
         returnedAt: iso(-11),
@@ -429,6 +594,7 @@ export async function seedExtra(strapi: Core.Strapi) {
         loan: loanD.documentId,
         copy: await copyId("DKCB-0004"),
       });
+
       const item4 = await create(UID.loanItem, {
         dueDate: dateOnly(-16),
         returnedAt: iso(-11),
@@ -441,9 +607,10 @@ export async function seedExtra(strapi: Core.Strapi) {
         loan: loanD.documentId,
         copy: await copyId("DKCB-0005"),
       });
+
       void item0;
 
-      // 3 phiếu trả (cho các dòng đã trả)
+      // 3 phiếu trả
       await create(UID.returnReceipt, {
         code: "PT-0001",
         returnedAt: iso(-8),
@@ -451,6 +618,7 @@ export async function seedExtra(strapi: Core.Strapi) {
         loanItem: item1.documentId,
         ...lib,
       });
+
       await create(UID.returnReceipt, {
         code: "PT-0002",
         returnedAt: iso(-11),
@@ -458,6 +626,7 @@ export async function seedExtra(strapi: Core.Strapi) {
         loanItem: item3.documentId,
         ...lib,
       });
+
       await create(UID.returnReceipt, {
         code: "PT-0003",
         returnedAt: iso(-11),
@@ -469,12 +638,7 @@ export async function seedExtra(strapi: Core.Strapi) {
       console.log("✅ Đã tạo 4 phiếu mượn, 5 dòng sách, 3 phiếu trả");
     }
 
-    if (await isEmpty("api::stat.stat")) {
-      await (strapi.service("api::stat.stat") as any).dashboard();
-      console.log("✅ Đã tạo bản lưu thống kê Dashboard hôm nay");
-    }
-
-    console.log("🎉 Hoàn tất dữ liệu mẫu cho tất cả các bảng!");
+    console.log("🎉 Hoàn tất dữ liệu mẫu!");
   } catch (err: any) {
     console.error(
       "❌ Lỗi khi nạp dữ liệu mẫu (seedExtra):",

@@ -70,9 +70,6 @@ export default function PatronEditor({ documentId, onClose, onSaved }) {
           <label className="space-y-1"><span className="block text-sm">Ngày hết hạn thẻ</span><input type="date" name="cardExpiresAt" value={form.cardExpiresAt} onChange={change} className={control} /></label>
           <label className="space-y-1"><span className="block text-sm">Email liên hệ</span><input type="email" name="email" value={form.email} onChange={change} maxLength={254} className={control} /></label>
           <label className="space-y-1"><span className="block text-sm">Số điện thoại</span><input name="phone" value={form.phone} onChange={change} maxLength={30} className={control} /></label>
-          <label className="space-y-1"><span className="block text-sm">Cố vấn học tập / GVCN</span><input name="homeroomTeacher" value={form.homeroomTeacher} onChange={change} maxLength={150} className={control} /></label>
-          <label className="space-y-1"><span className="block text-sm">Người liên hệ / Phụ huynh</span><input name="parentName" value={form.parentName} onChange={change} maxLength={150} className={control} /></label>
-          <label className="space-y-1"><span className="block text-sm">SĐT người liên hệ</span><input name="parentPhone" value={form.parentPhone} onChange={change} maxLength={30} className={control} /></label>
           <label className="space-y-1 md:col-span-2 lg:col-span-3"><span className="block text-sm">Địa chỉ</span><textarea name="address" value={form.address} onChange={change} maxLength={500} className={`${control} h-20 py-2`} /></label>
         </fieldset>
         <fieldset disabled={saving} className="border border-outline-variant rounded-sm p-4 space-y-3">

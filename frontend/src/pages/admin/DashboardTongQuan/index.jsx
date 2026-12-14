@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { api } from '../../../lib/api';
 import { useToast } from '../../../context/ToastContext';
-import { getDashboardStats } from '../../../lib/stats';
 import BangDieuKhienThu from './BangDieuKhienThu';
 import Section2 from './Section2';
 import XuHuongMuonTra from './XuHuongMuonTra';
@@ -10,77 +10,95 @@ export default function DashboardTongQuanPage() {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
 
-  const loadStats = useCallback(async () => {
-    setRefreshing(true);
+  const loadDashboard = useCallback(async (isManualSync = false) => {
+    if (isManualSync) setSyncing(true);
+    else setLoading(true);
     setError('');
     try {
-      const res = await getDashboardStats();
+      const res = await api('/loans/dashboard');
       setData(res);
-      toast('Đã đồng bộ dữ liệu bảng điều khiển');
-    } catch (err) {
-      const message = err?.message || 'Không tải được dữ liệu bảng điều khiển';
-      setError(message);
-      toast(message);
+      if (isManualSync) toast('Đã đồng bộ dữ liệu mới nhất');
+    } catch (e) {
+      setError(e.message || 'Không tải được dữ liệu bảng điều khiển');
     } finally {
       setLoading(false);
-      setRefreshing(false);
+      setSyncing(false);
     }
   }, [toast]);
 
   useEffect(() => {
-    let active = true;
-    getDashboardStats()
-      .then((res) => {
-        if (active) {
-          setData(res);
-          setError('');
-        }
-      })
-      .catch((err) => {
-        if (active) setError(err?.message || 'Không tải được dữ liệu bảng điều khiển');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, []);
+    loadDashboard(false);
+  }, [loadDashboard]);
+
+  const handleExportQuickCsv = () => {
+    if (!data) return;
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const k = data.kpis || {};
+    const lines = [
+      ['Chỉ số', 'Giá trị'].map(cell).join(','),
+      ['Ngày thống kê', data.today].map(cell).join(','),
+      ['Tổng đầu sách', k.totalBooks].map(cell).join(','),
+      ['Tổng bản sao', k.totalCopies].map(cell).join(','),
+      ['Bản sao sẵn sàng', k.availableCopies].map(cell).join(','),
+      ['Độc giả hoạt động', k.activePatrons].map(cell).join(','),
+      ['Lượt sách đang mượn', k.borrowingCount].map(cell).join(','),
+      ['Sách quá hạn', k.overdueCount].map(cell).join(','),
+      ['Tổng tiền phạt đã thu (VNĐ)', k.collectedFines].map(cell).join(','),
+    ];
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tong-quan-thu-vien-${data.today || new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('Đã xuất báo cáo tổng quan CSV');
+  };
 
   return (
     <main className="relative pt-16 bg-surface min-h-screen">
       <div className="w-full max-w-[1600px] mx-auto p-space-lg">
         <div className="flex flex-col w-full gap-space-lg">
           <BangDieuKhienThu
-            data={data}
-            refreshing={refreshing || loading}
-            onRefresh={loadStats}
+            today={data?.today}
+            syncing={syncing}
+            onExport={handleExportQuickCsv}
+            onSync={() => loadDashboard(true)}
           />
-          {error && (
-            <div role="alert" className="bg-error-container text-on-error-container px-4 py-3 rounded-sm flex items-center justify-between gap-3 text-sm">
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={loadStats}
-                className="px-3 py-1 rounded-sm bg-surface-container-lowest text-on-surface font-semibold hover:bg-surface-container"
-              >
-                Thử lại
-              </button>
+
+          {loading && !data && (
+            <div className="bg-surface-container-lowest p-8 rounded-sm text-center text-on-surface-variant">
+              Đang tổng hợp số liệu thư viện…
             </div>
           )}
-          <Section2 kpi={data?.kpi} loading={loading && !data} />
-          <XuHuongMuonTra
-            monthlyTrend={data?.monthlyTrend}
-            topCategories={data?.topCategories}
-            inventoryDistribution={data?.inventoryDistribution}
-            loading={loading && !data}
-          />
-          <GiaoDichLuuThong
-            initialTransactions={data?.recentTransactions}
-            urgentOverdue={data?.urgentOverdue}
-            loading={loading && !data}
-          />
+
+          {error && (
+            <div role="alert" className="p-4 bg-error-container text-on-error-container rounded-sm flex items-center justify-between">
+              <span>{error}</span>
+              <button type="button" onClick={() => loadDashboard(false)} className="underline font-semibold">Thử lại</button>
+            </div>
+          )}
+
+          {data && (
+            <>
+              <Section2 kpis={data.kpis} />
+              <XuHuongMuonTra
+                monthlyTrend={data.monthlyTrend || []}
+                topCategories={data.topCategories || []}
+                totalCategories={data.totalCategories || 0}
+                inventoryBreakdown={data.inventoryBreakdown || {}}
+              />
+              <GiaoDichLuuThong
+                transactions={data.recentTransactions || []}
+                overdueAlerts={data.overdueAlerts || []}
+                finePerDay={data.finePerDay || 1000}
+                onReminded={() => loadDashboard(false)}
+              />
+            </>
+          )}
         </div>
       </div>
     </main>

@@ -1,9 +1,8 @@
 # Quản lý độc giả và mượn online
 
-Khởi động PostgreSQL, backend và frontend từ thư mục gốc dự án:
+Khởi động backend và frontend ở hai cửa sổ terminal trong thư mục dự án.
 
 ```powershell
-npm run db:up
 npm --prefix backend run develop
 npm --prefix frontend run dev
 ```
