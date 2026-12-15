@@ -99,24 +99,28 @@ export async function seedExtra(strapi: Core.Strapi) {
 
     for (const c of cats) {
       const sid = shelfId(catShelf[c.code]);
+      if (!sid) continue;
 
-      if (!sid || c.shelf) continue;
-
-      await docs(UID.category).update({
-        documentId: c.documentId,
-        data: { shelf: sid },
-      });
+      if (!c.shelf) {
+        await docs(UID.category).update({
+          documentId: c.documentId,
+          data: { shelf: sid },
+        });
+      }
 
       const books = await docs(UID.book).findMany({
         filters: { category: { documentId: c.documentId } },
+        populate: ["shelf"],
         limit: 100,
       });
 
       for (const b of books) {
-        await docs(UID.book).update({
-          documentId: b.documentId,
-          data: { shelf: sid },
-        });
+        if (!b.shelf) {
+          await docs(UID.book).update({
+            documentId: b.documentId,
+            data: { shelf: sid },
+          });
+        }
       }
     }
 
@@ -351,8 +355,6 @@ export async function seedExtra(strapi: Core.Strapi) {
     // =====================================================
     // 5. TẠO / CẬP NHẬT TÀI KHOẢN ĐỘC GIẢ
     // =====================================================
-
-    // Tìm role Reader theo type
     const readerRole: any = await roleQuery.findOne({
       where: { type: "reader" },
     });
@@ -377,7 +379,6 @@ export async function seedExtra(strapi: Core.Strapi) {
         where: { email: patron.email },
       });
 
-      // Nếu chưa có tài khoản thì tạo mới
       if (!user) {
         const username = patron.email.split("@")[0];
 
@@ -393,7 +394,6 @@ export async function seedExtra(strapi: Core.Strapi) {
 
         console.log(`✅ Đã tạo tài khoản độc giả: ${patron.email}`);
       } else {
-        // Nếu đã có tài khoản thì cập nhật role Reader
         await userQuery.update({
           where: { id: user.id },
           data: {
@@ -410,7 +410,6 @@ export async function seedExtra(strapi: Core.Strapi) {
         console.log(`✅ Đã cập nhật role Reader: ${patron.email}`);
       }
 
-      // Liên kết tài khoản User với Patron
       if (!user?.documentId) {
         console.warn(
           `⚠️ Không lấy được documentId của user ${patron.email}, không thể liên kết Patron`,
@@ -431,8 +430,6 @@ export async function seedExtra(strapi: Core.Strapi) {
     // =====================================================
     // 6. TẠO / CẬP NHẬT TÀI KHOẢN THỦ THƯ
     // =====================================================
-
-    // Tìm role Thủ thư theo tên
     const librarianRole: any = await roleQuery.findOne({
       where: { name: "Thủ thư" },
     });
@@ -460,7 +457,6 @@ export async function seedExtra(strapi: Core.Strapi) {
 
       console.log("✅ Đã tạo tài khoản thủ thư");
     } else {
-      // Cập nhật role cho tài khoản thủ thư đã tồn tại
       await userQuery.update({
         where: { id: librarian.id },
         data: {
