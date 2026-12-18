@@ -8,22 +8,24 @@ import { copyBlockReason } from '../../copy/services/copy';
 
 /** Đầu sách độc giả được phép nhìn thấy (ẩn sách đã ngừng lưu hành) */
 const VISIBLE_STATUS = ['active', 'low_stock', 'restricted'];
+// Legacy rows predate the status field; the schema default for them is active.
+const VISIBLE_FILTER = { $or: [{ status: { $in: VISIBLE_STATUS } }, { status: { $null: true } }] };
 const LANGUAGES = ['vie', 'eng', 'fra', 'zho', 'rus'];
 
 /** Các trường được tìm theo từ khóa */
 const SEARCH_FIELDS = ['title', 'author', 'coAuthors', 'publisher', 'isbn', 'ddcMain', 'callNumber'];
 
 const SORTS: Record<string, string[]> = {
-  newest: ['createdAt:desc'],
-  title: ['title:asc'],
-  year: ['publishYear:desc', 'title:asc'],
+  newest: ['createdAt:desc', 'id:desc'],
+  title: ['title:asc', 'id:asc'],
+  year: ['publishYear:desc', 'title:asc', 'id:asc'],
 };
 
 const BOOK_POPULATE = {
   cover: true,
   shelf: { fields: ['code'] },
   category: { fields: ['name', 'ddcCode'], populate: { shelf: { fields: ['code'] } } },
-  copies: { fields: ['circulationStatus'] },
+  copies: { fields: ['documentId', 'circulationStatus', 'condition'] },
 };
 
 const str = (v: any) => (typeof v === 'string' ? v.trim() : '');
@@ -35,7 +37,7 @@ const int = (v: any, def: number) => {
 /** Chuyển đầu sách sang dữ liệu trả cho độc giả (chỉ các trường công khai) */
 const toDto = (b: any) => {
   const copies: any[] = b.copies ?? [];
-  const availableCopies = copies.filter((c) => c.circulationStatus === 'available').length;
+  const availableCopies = copies.filter((c) => c.circulationStatus === 'available' && c.condition !== 'damaged').length;
   const allowHomeLoan = b.allowHomeLoan !== false;
   return {
     documentId: b.documentId,
@@ -45,12 +47,12 @@ const toDto = (b: any) => {
     publisher: b.publisher ?? null,
     publishYear: b.publishYear ?? null,
     isbn: b.isbn ?? null,
-    language: b.language,
+    language: b.language ?? 'vie',
     pages: b.pages ?? null,
     abstract: b.abstract ? String(b.abstract).slice(0, 300) : null,
     ddcMain: b.ddcMain ?? null,
     callNumber: b.callNumber ?? null,
-    status: b.status,
+    status: b.status ?? 'active',
     category: b.category
       ? { documentId: b.category.documentId, name: b.category.name, ddcCode: b.category.ddcCode }
       : null,
@@ -60,7 +62,7 @@ const toDto = (b: any) => {
     availableCopies,
     referenceOnly: !!b.referenceOnly,
     allowHomeLoan,
-    canBorrow: availableCopies > 0 && !b.referenceOnly && allowHomeLoan,
+    canBorrow: availableCopies > 0 && !b.referenceOnly && allowHomeLoan && b.status !== 'restricted',
   };
 };
 
@@ -72,11 +74,11 @@ export default factories.createCoreService('api::book.book', ({ strapi }) => ({
       .split(',')
       .filter((l) => LANGUAGES.includes(l));
     const availableOnly = ['1', 'true'].includes(str(raw.available));
-    const page = Math.max(1, int(raw.page, 1));
+    const requestedPage = Math.max(1, int(raw.page, 1));
     const pageSize = Math.min(48, Math.max(1, int(raw.pageSize, 12)));
     const sort = SORTS[str(raw.sort)] ?? SORTS.newest;
 
-    const and: any[] = [{ status: { $in: VISIBLE_STATUS } }];
+    const and: any[] = [VISIBLE_FILTER];
 
     // Mỗi từ khóa phải khớp ít nhất một trường (AND giữa các từ, OR giữa các trường)
     for (const term of q.split(/\s+/).filter(Boolean).slice(0, 6)) {
@@ -87,30 +89,35 @@ export default factories.createCoreService('api::book.book', ({ strapi }) => ({
       and.push({ $or: or });
     }
     if (category) and.push({ category: { documentId: { $eq: category } } });
-    if (languages.length) and.push({ language: { $in: languages } });
-    if (availableOnly) and.push({ copies: { circulationStatus: { $eq: 'available' } } });
+    if (languages.length) and.push(languages.includes('vie')
+      ? { $or: [{ language: { $in: languages } }, { language: { $null: true } }] }
+      : { language: { $in: languages } });
+    if (availableOnly) and.push({ copies: { $and: [
+      { circulationStatus: { $eq: 'available' } },
+      { $or: [{ condition: { $ne: 'damaged' } }, { condition: { $null: true } }] },
+    ] } });
 
     const filters = { $and: and };
-    const [rows, total] = await Promise.all([
-      docs(strapi, UID.book).findMany({
+    const total = await docs(strapi, UID.book).count({ filters });
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(requestedPage, pageCount);
+    const rows = await docs(strapi, UID.book).findMany({
         filters,
         sort,
         populate: BOOK_POPULATE,
         limit: pageSize,
         start: (page - 1) * pageSize,
-      }),
-      docs(strapi, UID.book).count({ filters }),
-    ]);
+      });
 
     return {
       data: rows.map(toDto),
-      meta: { pagination: { page, pageSize, pageCount: Math.ceil(total / pageSize), total } },
+      meta: { pagination: { page, pageSize, pageCount, total } },
     };
   },
 
   async newArrivals(raw: any = {}) {
     const limit = Math.min(24, Math.max(1, int(raw.limit, 8)));
-    const filters = { status: { $in: VISIBLE_STATUS } };
+    const filters = VISIBLE_FILTER;
     const since = new Date(Date.now() - 30 * 86400000).toISOString();
     const [rows, total, recent] = await Promise.all([
       docs(strapi, UID.book).findMany({
@@ -136,7 +143,7 @@ export default factories.createCoreService('api::book.book', ({ strapi }) => ({
         copies: { populate: { shelf: { fields: ['code'] } } },
       },
     });
-    if (!book || !VISIBLE_STATUS.includes(book.status)) throw new NotFoundError('Không tìm thấy đầu sách');
+    if (!book || !VISIBLE_STATUS.includes(book.status ?? 'active')) throw new NotFoundError('Không tìm thấy đầu sách');
 
     const ofBook = { copy: { book: { documentId: { $eq: documentId } } } };
     const since = new Date(Date.now() - 30 * 86400000).toISOString();
@@ -213,7 +220,7 @@ export default factories.createCoreService('api::book.book', ({ strapi }) => ({
     const rows = await docs(strapi, UID.book).findMany({
       filters: {
         $and: [
-          { status: { $in: VISIBLE_STATUS } },
+          VISIBLE_FILTER,
           { documentId: { $ne: documentId } },
           { category: { documentId: { $eq: book.category.documentId } } },
         ],
@@ -226,10 +233,10 @@ export default factories.createCoreService('api::book.book', ({ strapi }) => ({
   },
 
   async facets() {
-    const visible = { status: { $in: VISIBLE_STATUS } };
+    const visible = VISIBLE_FILTER;
     const [cats, total, latest, langCounts] = await Promise.all([
       docs(strapi, UID.category).findMany({
-        filters: { status: { $eq: 'active' } },
+        filters: { $or: [{ status: { $eq: 'active' } }, { status: { $null: true } }] },
         sort: ['name:asc'],
         limit: 200,
       }),
@@ -243,7 +250,9 @@ export default factories.createCoreService('api::book.book', ({ strapi }) => ({
       Promise.all(
         LANGUAGES.map(async (code) => ({
           code,
-          count: await docs(strapi, UID.book).count({ filters: { ...visible, language: { $eq: code } } }),
+          count: await docs(strapi, UID.book).count({ filters: { $and: [visible, code === 'vie'
+            ? { $or: [{ language: { $eq: code } }, { language: { $null: true } }] }
+            : { language: { $eq: code } }] } }),
         })),
       ),
     ]);

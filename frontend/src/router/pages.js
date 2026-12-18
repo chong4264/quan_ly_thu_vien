@@ -2,7 +2,6 @@ import BaoCaoThongKe from '../pages/admin/BaoCaoThongKe';
 import CauHinhHeThong from '../pages/admin/CauHinhHeThong';
 import ChiTietSach from '../pages/reader/ChiTietSach';
 import DashboardTongQuan from '../pages/admin/DashboardTongQuan';
-import HoSoCaNhan from '../pages/reader/HoSoCaNhan';
 import LichSuMuon from '../pages/reader/LichSuMuon';
 import QuanLyBanSao from '../pages/admin/QuanLyBanSao';
 import QuanLyDocGia from '../pages/admin/QuanLyDocGia';
@@ -26,7 +25,7 @@ export const adminRoutes = [
   ['them-moi-sua-sach', ThemMoiSuaSach], ['quan-ly-yeu-cau-muon', QuanLyYeuCauMuon],
 ];
 export const readerRoutes = [
-  ['chi-tiet-sach', ChiTietSach], ['ho-so-ca-nhan', HoSoCaNhan],
+  ['chi-tiet-sach', ChiTietSach],
   ['lich-su-muon', LichSuMuon], ['sach-dang-muon', SachDangMuon],
   ['tra-cuu-sach', TraCuuSach], ['yeu-cau-muon', YeuCauMuon],
 ];

@@ -1,119 +1,52 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, qs } from '../../../lib/api';
 import BookCard from './BookCard';
 
-const SORTS = [
-  ['newest', 'Mới nhập trước'],
-  ['title', 'Tên sách A → Z'],
-  ['year', 'Năm xuất bản mới nhất'],
-];
-
+const SORTS = [['newest', 'Mới nhập trước'], ['title', 'Tên sách A → Z'], ['year', 'Năm xuất bản mới nhất']];
 const GRID = 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-space-md';
 
-/** Hiển thị "Sách mới nhập" khi chưa tìm gì, ngược lại hiển thị kết quả tra cứu có phân trang. */
-export default function KetQuaTraCuu({ params, onChange }) {
-  const searching = !!(params.q || params.category || params.language || params.browse);
-  const [books, setBooks] = useState([]);
-  const [meta, setMeta] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const reqId = useRef(0);
-
-  const key = JSON.stringify(searching ? params : 'new');
-
+export default function KetQuaTraCuu({ params, refresh, onChange }) {
+  const searching = !!(params.q || params.category || params.language || params.available);
+  const query = qs({ q: params.q, category: params.category, language: params.language,
+    available: params.available ? '1' : '0', sort: params.sort, page: params.page, pageSize: 12 });
+  const key = `${query}|${refresh}`;
+  const [result, setResult] = useState(null);
+  const loading = result?.key !== key;
   useEffect(() => {
-    const id = ++reqId.current;
-    setLoading(true);
-    const url = searching
-      ? `/books/search?${qs(Object.fromEntries(Object.entries({
-          q: params.q, category: params.category, language: params.language,
-          available: params.available ? '1' : '', sort: params.sort, page: params.page, pageSize: 12,
-        }).filter(([, v]) => v !== '' && v != null)))}`
-      : '/books/new-arrivals?limit=8';
-    api(url)
-      .then((r) => {
-        if (id !== reqId.current) return; // bỏ kết quả của lần gọi cũ
-        setBooks(r.data); setMeta(r.meta); setError('');
-      })
-      .catch((e) => id === reqId.current && setError(e.message))
-      .finally(() => id === reqId.current && setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+    let active = true;
+    api(`/books/search?${query}`).then((data) => {
+      if (active) setResult({ key, books: data.data || [], pagination: data.meta?.pagination, error: '' });
+    }).catch((error) => {
+      if (active) setResult({ key, books: [], error: error.message });
+    });
+    return () => { active = false; };
+  }, [query, key]);
+  const pg = !loading ? result?.pagination : null;
+  const error = !loading ? result?.error : '';
 
-  const pg = meta?.pagination;
-
-  return (
-    <section className="flex flex-col gap-space-md">
-      <div className="flex flex-wrap items-center justify-between gap-space-sm pb-space-xs">
-        <div className="flex items-center gap-space-sm">
-          <span className="w-2.5 h-6 bg-primary-container rounded-sm" />
-          <h3 className="font-headline-md text-headline-md font-bold text-on-surface tracking-tight">
-            {searching ? 'Kết quả tra cứu' : 'Sách mới nhập'}
-          </h3>
-          {meta && (
-            <span className="font-label-sm text-label-sm bg-secondary-fixed text-on-secondary-container px-2 py-0.5 rounded-sm font-semibold ml-2">
-              {searching ? `${pg?.total ?? 0} đầu sách` : `${meta.recent30Days} đầu sách trong 30 ngày`}
-            </span>
-          )}
-        </div>
-        {searching ? (
-          <select
-            className="h-9 pl-3 pr-8 bg-surface-container-low rounded-sm font-label-md text-label-md text-on-surface focus:outline-none"
-            value={params.sort}
-            onChange={(e) => onChange({ sort: e.target.value })}
-          >
-            {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        ) : (
-          meta && (
-            <button type="button" onClick={() => onChange({ browse: true })} className="font-label-md text-label-md text-primary-container hover:text-primary font-semibold flex items-center gap-1 group">
-              Xem tất cả ({meta.total})
-              <span className="material-symbols-outlined text-[16px] group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
-            </button>
-          )
-        )}
+  return <section className="flex flex-col gap-space-md" aria-label="Kết quả tra cứu" aria-busy={loading}>
+    <div className="flex flex-wrap items-center justify-between gap-space-sm pb-space-xs">
+      <div className="flex items-center gap-space-sm">
+        <span className="w-2.5 h-6 bg-primary-container rounded-sm" />
+        <h3 className="font-headline-md text-headline-md font-bold text-on-surface">{searching ? 'Kết quả tra cứu' : 'Danh mục sách'}</h3>
+        {pg && <span role="status" className="text-sm bg-secondary-fixed text-on-secondary-container px-2 py-1 rounded-sm">{pg.total} đầu sách</span>}
       </div>
-
-      {error && <p className="text-error font-body-sm text-body-sm">{error}</p>}
-
-      {loading ? (
-        <div className={GRID}>
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden animate-pulse">
-              <div className="aspect-[3/4] bg-surface-container" />
-              <div className="p-space-md flex flex-col gap-2"><div className="h-4 bg-surface-container rounded" /><div className="h-3 w-2/3 bg-surface-container rounded" /></div>
-            </div>
-          ))}
-        </div>
-      ) : books.length ? (
-        <div className={GRID}>{books.map((b) => <BookCard key={b.documentId} book={b} />)}</div>
-      ) : (
-        !error && (
-          <div className="bg-surface-container-lowest rounded-xl shadow-sm p-space-xl flex flex-col items-center gap-2 text-on-surface-variant">
-            <span className="material-symbols-outlined text-[40px] text-outline">search_off</span>
-            <p className="font-body-md text-body-md">
-              {searching ? 'Không tìm thấy sách phù hợp. Thử đổi từ khóa hoặc bỏ bớt bộ lọc.' : 'Thư viện chưa có đầu sách nào.'}
-            </p>
-            {searching && params.available && (
-              <button type="button" className="font-label-md text-label-md text-primary-container hover:text-primary font-semibold" onClick={() => onChange({ available: false })}>
-                Hiện cả sách đang được mượn
-              </button>
-            )}
-          </div>
-        )
-      )}
-
-      {searching && pg && pg.pageCount > 1 && (
-        <div className="flex items-center justify-center gap-space-md pt-space-sm">
-          <button type="button" disabled={pg.page <= 1} onClick={() => onChange({ page: pg.page - 1 })} className="h-9 px-4 bg-surface-container-low hover:bg-surface-container rounded-sm font-label-md text-label-md text-on-surface disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1">
-            <span className="material-symbols-outlined text-[18px]">chevron_left</span>Trước
-          </button>
-          <span className="font-label-md text-label-md text-on-surface-variant">Trang {pg.page} / {pg.pageCount}</span>
-          <button type="button" disabled={pg.page >= pg.pageCount} onClick={() => onChange({ page: pg.page + 1 })} className="h-9 px-4 bg-surface-container-low hover:bg-surface-container rounded-sm font-label-md text-label-md text-on-surface disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1">
-            Sau<span className="material-symbols-outlined text-[18px]">chevron_right</span>
-          </button>
-        </div>
-      )}
-    </section>
-  );
+      <select aria-label="Sắp xếp sách" className="h-9 px-3 bg-surface-container-low rounded-sm text-on-surface" value={params.sort} onChange={(e) => onChange({ sort: e.target.value })}>
+        {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </div>
+    {error && <p role="alert" className="text-error">{error} <button type="button" className="underline" onClick={() => onChange({ page: params.page })}>Thử lại</button></p>}
+    {loading ? <div className={GRID} role="status" aria-label="Đang tải sách">
+      {Array.from({ length: 4 }, (_, i) => <div key={i} className="bg-surface-container-lowest rounded-xl overflow-hidden animate-pulse"><div className="aspect-[3/4] bg-surface-container" /><div className="p-4 h-20 bg-surface-container-low" /></div>)}
+    </div> : result.books.length ? <div className={GRID}>{result.books.map((book) => <BookCard key={book.documentId} book={book} />)}</div> : !error &&
+      <div className="bg-surface-container-lowest rounded-xl shadow-sm p-space-xl text-center text-on-surface-variant space-y-3">
+        <p>Không tìm thấy sách phù hợp. Thử đổi từ khóa hoặc bỏ bớt bộ lọc.</p>
+        {params.available && <button type="button" className="text-primary underline" onClick={() => onChange({ available: false })}>Hiện cả sách chưa có bản sẵn sàng</button>}
+      </div>}
+    {pg && pg.pageCount > 1 && <nav aria-label="Phân trang kết quả" className="flex items-center justify-center gap-4 pt-3">
+      <button type="button" disabled={pg.page <= 1} onClick={() => onChange({ page: pg.page - 1 })} className="px-4 py-2 bg-surface-container-low rounded-sm disabled:opacity-40">Trước</button>
+      <span>Trang {pg.page} / {pg.pageCount}</span>
+      <button type="button" disabled={pg.page >= pg.pageCount} onClick={() => onChange({ page: pg.page + 1 })} className="px-4 py-2 bg-surface-container-low rounded-sm disabled:opacity-40">Sau</button>
+    </nav>}
+  </section>;
 }

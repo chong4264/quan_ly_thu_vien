@@ -1,7 +1,7 @@
 import type { Core } from "@strapi/strapi";
 import { errors } from "@strapi/utils";
 import { ACTIVE, docs, todayStr, UID } from "./library";
-import { lockDocument } from "./circulation-locks";
+import { lockDocument, lockCodeAllocation } from "./circulation-locks";
 
 const CONDITIONS = ["new", "good", "worn", "damaged"] as const;
 const CIRCULATION_STATUSES = ["available", "borrowed", "processing", "lost"] as const;
@@ -33,9 +33,8 @@ export function createCopyManagement(strapi: Core.Strapi) {
   }
 
   async function nextSequences() {
-    const allCopies = await docs(strapi, UID.copy).findMany({
-      fields: ["accessionNo", "barcode"],
-      limit: 50000,
+    const allCopies = await strapi.db.query(UID.copy).findMany({
+      select: ["accessionNo", "barcode"],
     });
     const usedAcc = new Set(allCopies.map((c: any) => String(c.accessionNo || "").toUpperCase()));
     const usedBar = new Set(allCopies.map((c: any) => String(c.barcode || "").toUpperCase()));
@@ -134,22 +133,38 @@ export function createCopyManagement(strapi: Core.Strapi) {
 
       const where = clauses.length ? { $and: clauses } : {};
       const repo = strapi.db.query(UID.copy);
-      const [total, allStats] = await Promise.all([
-        repo.count({ where }),
-        repo.findMany({
-          select: ["circulationStatus", "condition"],
-          limit: 50000,
-        }),
-      ]);
-
-      const summary = {
-        total: allStats.length,
-        available: allStats.filter((c: any) => c.circulationStatus === "available").length,
-        borrowed: allStats.filter((c: any) => c.circulationStatus === "borrowed").length,
-        processing: allStats.filter((c: any) => c.circulationStatus === "processing").length,
-        lost: allStats.filter((c: any) => c.circulationStatus === "lost").length,
-        damaged: allStats.filter((c: any) => c.condition === "damaged").length,
+      // Count rows in the database. Selecting only status fields through joined
+      // relations can collapse copies with identical values into DISTINCT rows.
+      const countStates = async (scope: any = {}) => {
+        const count = (extra: any = {}) => repo.count({ where: { $and: [scope, extra] } });
+        const [total, available, borrowed, processing, lost, damaged] = await Promise.all([
+          count(), count({ circulationStatus: 'available' }), count({ circulationStatus: 'borrowed' }),
+          count({ circulationStatus: 'processing' }), count({ circulationStatus: 'lost' }), count({ condition: 'damaged' }),
+        ]);
+        return { total, available, borrowed, processing, lost, damaged };
       };
+      if (query.group === 'book') {
+        const books = strapi.db.query(UID.book);
+        const bookWhere = clauses.length ? { copies: where } : {};
+        const total = await books.count({ where: bookWhere });
+        const pageCount = Math.max(1, Math.ceil(total / pageSize));
+        const currentPage = Math.min(page, pageCount);
+        const titles = await books.findMany({
+          where: bookWhere, select: ['documentId', 'title', 'author', 'isbn'],
+          orderBy: [{ title: 'asc' }, { id: 'asc' }],
+          offset: (currentPage - 1) * pageSize, limit: pageSize,
+        });
+        const data = await Promise.all(titles.map(async (book: any) => {
+          const scope = { $and: [where, { book: { documentId: book.documentId } }] };
+          return { ...book, ...await countStates(scope) };
+        }));
+        return { data, summary: await countStates(),
+          meta: { pagination: { page: currentPage, pageSize, total, pageCount } } };
+      }
+      const [total, summary] = await Promise.all([
+        repo.count({ where }),
+        countStates(),
+      ]);
 
       const pageCount = Math.max(1, Math.ceil(total / pageSize));
       const currentPage = Math.min(page, pageCount);
@@ -301,26 +316,20 @@ export function createCopyManagement(strapi: Core.Strapi) {
         fail("Số lượng bản sao tạo mới phải từ 1 đến 50");
       }
 
-      return strapi.db.transaction(async () => {
+      return strapi.db.transaction(async ({ trx }) => {
+        await lockCodeAllocation(strapi, UID.copy, trx);
         const seq = await nextSequences();
+        const manualAcc = quantity === 1 ? text(input.accessionNo, "mã ĐKCB", 60) : null;
+        const manualBar = quantity === 1 ? text(input.barcode, "mã vạch", 60) : null;
+        // Generated codes are reserved by nextAcc/nextBarcode themselves.
+        // Only manually entered values need the duplicate check here.
+        if (manualAcc && seq.usedAcc.has(manualAcc.toUpperCase())) fail("Mã ĐKCB đã tồn tại");
+        if (manualBar && seq.usedBar.has(manualBar.toUpperCase())) fail("Mã vạch (Barcode) đã tồn tại");
         const created: any[] = [];
 
         for (let i = 0; i < quantity; i++) {
-          let accessionNo =
-            quantity === 1 && input.accessionNo
-              ? text(input.accessionNo, "mã ĐKCB", 60, true)!
-              : seq.nextAcc();
-          let barcode =
-            quantity === 1 && input.barcode
-              ? text(input.barcode, "mã vạch", 60, true)!
-              : seq.nextBarcode();
-
-          if (quantity === 1) {
-            if (seq.usedAcc.has(accessionNo.toUpperCase())) fail("Mã ĐKCB đã tồn tại");
-            if (seq.usedBar.has(barcode.toUpperCase())) fail("Mã vạch (Barcode) đã tồn tại");
-            seq.usedAcc.add(accessionNo.toUpperCase());
-            seq.usedBar.add(barcode.toUpperCase());
-          }
+          const accessionNo = manualAcc || seq.nextAcc();
+          const barcode = manualBar || seq.nextBarcode();
 
           const row = await docs(strapi, UID.copy).create({
             data: {
@@ -347,6 +356,7 @@ export function createCopyManagement(strapi: Core.Strapi) {
       }
 
       return strapi.db.transaction(async ({ trx }) => {
+        await lockCodeAllocation(strapi, UID.copy, trx);
         await lockDocument(strapi, UID.copy, documentId, trx);
         const existing = await findCopy(documentId);
 

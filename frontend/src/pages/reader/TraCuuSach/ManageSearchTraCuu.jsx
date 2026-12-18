@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { LANGUAGE, fmtTime } from '../../../lib/format';
 
 /** Form tra cứu. Trạng thái nằm ở trang cha (đồng bộ với URL) nên ô này chỉ giữ chữ đang gõ. */
 export default function ManageSearchTraCuu({ params, facets, onChange }) {
   const [text, setText] = useState(params.q);
-  useEffect(() => setText(params.q), [params.q]);
 
-  const submit = () => onChange({ q: text.trim() });
+  const apply = (patch = {}) => onChange({ q: text.trim(), browse: true, ...patch });
   const chipOn = 'h-7 px-2.5 bg-surface-container hover:bg-surface-container-high rounded-sm font-label-sm text-label-sm text-on-surface flex items-center gap-1 transition-colors';
   const chipOff = 'h-7 px-2.5 bg-surface-container-low hover:bg-surface-container rounded-sm font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors';
 
@@ -30,19 +29,21 @@ export default function ManageSearchTraCuu({ params, facets, onChange }) {
         )}
       </div>
 
-      <form className="grid grid-cols-1 lg:grid-cols-12 gap-space-sm items-center" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <form className="grid grid-cols-1 lg:grid-cols-12 gap-space-sm items-center" onSubmit={(e) => { e.preventDefault(); apply(); }}>
         <div className="lg:col-span-8 relative">
           <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-outline text-[22px]">search</span>
           <input
             className="w-full h-11 pl-11 pr-10 bg-surface-container-low rounded-sm font-body-md text-body-md text-on-surface placeholder-on-surface-variant focus:bg-surface-container-lowest focus:outline-none transition-all shadow-inner"
             id="searchInput"
-            placeholder="Nhập tên sách, tác giả, chuyên đề hoặc mã vạch ISBN..."
+            aria-label="Từ khóa tra cứu"
+            maxLength={100}
+            placeholder="Nhập tên sách, tác giả, chuyên đề hoặc ISBN..."
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
           {text && (
-            <button className="absolute right-3 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface p-1 rounded-sm" title="Xóa nội dung" type="button" onClick={() => { setText(''); onChange({ q: '' }); }}>
+            <button className="absolute right-3 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface p-1 rounded-sm" title="Xóa nội dung" type="button" onClick={() => { setText(''); apply({ q: '' }); }}>
               <span className="material-symbols-outlined text-[18px]">backspace</span>
             </button>
           )}
@@ -52,10 +53,11 @@ export default function ManageSearchTraCuu({ params, facets, onChange }) {
             <select
               className="w-full h-11 pl-3 pr-8 bg-surface-container-low rounded-sm font-label-md text-label-md text-on-surface appearance-none focus:bg-surface-container-lowest focus:outline-none transition-all"
               value={params.category}
-              onChange={(e) => onChange({ category: e.target.value })}
+              aria-label="Thể loại sách"
+              onChange={(e) => apply({ category: e.target.value })}
             >
               <option value="">Mọi thể loại & chuyên đề</option>
-              {facets?.categories.map((c) => (
+              {facets?.categories?.map((c) => (
                 <option key={c.documentId} value={c.documentId}>{c.name} ({c.count})</option>
               ))}
             </select>
@@ -70,13 +72,13 @@ export default function ManageSearchTraCuu({ params, facets, onChange }) {
 
       <div className="flex flex-wrap items-center justify-between gap-space-md pt-space-xs">
         <div className="flex flex-wrap items-center gap-2">
-          {!!facets?.languages.length && (
+          {!!facets?.languages?.length && (
             <span className="font-label-sm text-label-sm text-outline font-semibold uppercase tracking-wider mr-1">Ngôn ngữ:</span>
           )}
-          {facets?.languages.map((l) => {
+          {facets?.languages?.map((l) => {
             const on = params.language === l.code;
             return (
-              <button key={l.code} type="button" className={on ? chipOn : chipOff} onClick={() => onChange({ language: on ? '' : l.code })}>
+              <button key={l.code} type="button" aria-pressed={on} className={on ? chipOn : chipOff} onClick={() => apply({ language: on ? '' : l.code })}>
                 <span>{LANGUAGE[l.code] || l.code}</span>
                 {on && <span className="material-symbols-outlined text-[14px]">check</span>}
               </button>
@@ -84,9 +86,13 @@ export default function ManageSearchTraCuu({ params, facets, onChange }) {
           })}
         </div>
 
+        {(params.q || params.category || params.language || params.available) && <button type="button" className="text-sm text-primary underline" onClick={() => {
+          setText(''); apply({ q: '', category: '', language: '', available: false });
+        }}>Xóa bộ lọc</button>}
+
         <label className="flex items-center gap-space-sm cursor-pointer select-none">
           <div className="relative inline-flex items-center">
-            <input checked={params.available} onChange={(e) => onChange({ available: e.target.checked })} className="sr-only peer" id="stockToggle" type="checkbox" />
+            <input checked={params.available} onChange={(e) => apply({ available: e.target.checked })} className="sr-only peer" id="stockToggle" type="checkbox" />
             <div className="w-9 h-5 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-surface-dim after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-secondary" />
           </div>
           <span className="font-label-md text-label-md text-on-surface font-medium">Chỉ hiện sách có sẵn trên kệ</span>

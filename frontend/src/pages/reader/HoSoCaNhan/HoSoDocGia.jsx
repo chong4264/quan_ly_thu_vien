@@ -86,7 +86,6 @@ function ProfileDetails({ user }) {
       </section>
       {loading && <p role="status">Đang tải hồ sơ thư viện…</p>}
       {error && <div role="alert" className="rounded-sm bg-error-container p-4 text-on-error-container"><p>{error}</p><button type="button" className="mt-2 underline" onClick={() => { setLoading(true); setError(''); setRetry((value) => value + 1); }}>Thử lại</button></div>}
-      {!loading && !error && !profile?.linked && <p className="rounded-lg bg-surface-container-low p-4 text-on-surface-variant">Tài khoản chưa được liên kết hồ sơ thư viện. Liên hệ thủ thư để bổ sung mã sinh viên / cán bộ và thông tin thẻ.</p>}
       {!loading && !error && profile?.linked && (
         <>
           <section className="rounded-lg bg-surface-container-lowest p-6 shadow-sm">

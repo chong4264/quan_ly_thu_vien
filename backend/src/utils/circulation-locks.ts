@@ -28,7 +28,7 @@ export async function ensureCirculationLocks(strapi: Core.Strapi) {
 }
 
 /** Serialize code allocation within the caller's transaction (PostgreSQL advisory lock / MySQL row lock). */
-async function lockCodeAllocation(strapi: Core.Strapi, uid: string, trx: any) {
+export async function lockCodeAllocation(strapi: Core.Strapi, uid: string, trx: any) {
   const name = `library-code:${uid}`;
   if (isMysql(strapi)) {
     await strapi.db.connection.raw(`INSERT IGNORE INTO ${LOCK_TABLE} (name) VALUES (?)`, [name]).transacting(trx);

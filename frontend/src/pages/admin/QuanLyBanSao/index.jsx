@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, qs } from '../../../lib/api';
 import { useToast } from '../../../context/ToastContext';
 import QuanLyBanSao from './QuanLyBanSao';
 import Section2 from './Section2';
 import Section3 from './Section3';
 import Section4 from './Section4';
+import BookGroups from './BookGroups';
 
 const DEFAULT_FILTERS = {
   q: '',
@@ -25,6 +26,17 @@ export default function QuanLyBanSaoPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState([]);
+  const [activeBook, setActiveBook] = useState(null);
+  const requestVersion = useRef(0);
+
+  const openBook = (book) => {
+    requestVersion.current++;
+    setLoading(true);
+    setActiveBook(book);
+    setRows([]);
+    setPage(1);
+    setSelected([]);
+  };
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editingCopy, setEditingCopy] = useState(null);
@@ -41,31 +53,42 @@ export default function QuanLyBanSaoPage() {
   }, []);
 
   const loadCopies = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError('');
     try {
       const query = { page, pageSize };
+      if (activeBook) query.book = activeBook.documentId;
+      else query.group = 'book';
       if (filters.q.trim()) query.q = filters.q.trim();
       if (filters.shelf) query.shelf = filters.shelf;
       if (filters.condition) query.condition = filters.condition;
       if (filters.circulationStatus) query.circulationStatus = filters.circulationStatus;
       const res = await api(`/copies/manage?${qs(query)}`);
+      if (version !== requestVersion.current) return;
       setRows(res.data || []);
       if (res.summary) setSummary(res.summary);
       if (res.meta?.pagination) setPagination(res.meta.pagination);
     } catch (e) {
+      if (version !== requestVersion.current) return;
+      setRows([]);
       setError(e.message || 'Không tải được danh sách bản sao');
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [filters, page, pageSize]);
+  }, [filters, page, pageSize, activeBook]);
 
   useEffect(() => {
-    loadOptions();
+    let active = true;
+    Promise.resolve().then(() => { if (active) loadOptions(); });
+    return () => { active = false; };
   }, [loadOptions]);
 
   useEffect(() => {
-    loadCopies();
+    let active = true;
+    const cancelRequest = () => { requestVersion.current++; };
+    Promise.resolve().then(() => { if (active) loadCopies(); });
+    return () => { active = false; cancelRequest(); };
   }, [loadCopies]);
 
   const updateFilter = (key, value) => {
@@ -122,6 +145,7 @@ export default function QuanLyBanSaoPage() {
   const exportCsv = async () => {
     try {
       const query = { page: 1, pageSize: 100 };
+      if (activeBook) query.book = activeBook.documentId;
       if (filters.q.trim()) query.q = filters.q.trim();
       if (filters.shelf) query.shelf = filters.shelf;
       if (filters.condition) query.condition = filters.condition;
@@ -237,10 +261,11 @@ export default function QuanLyBanSaoPage() {
           onFilterChange={updateFilter}
           onReset={resetFilters}
           onExportCsv={exportCsv}
-          onPrintSelected={() => printBarcodes(selectedItems.length ? selectedItems : rows)}
+          onPrintSelected={() => activeBook ? printBarcodes(selectedItems.length ? selectedItems : rows) : toast('Chọn một đầu sách để xem và in nhãn bản sao')}
           onOpenCreate={() => setCreateOpen(true)}
         />
-        <Section2
+        {activeBook && <div className="px-space-xl py-4 flex items-center gap-4"><button className="text-primary underline" onClick={() => openBook(null)}>← Danh sách đầu sách</button><h2 className="font-semibold text-lg">Bản sao của {activeBook.title}</h2></div>}
+        {activeBook && <Section2
           selectedCount={selected.length}
           onClear={() => setSelected([])}
           onPrintBarcodes={() => printBarcodes(selectedItems)}
@@ -252,8 +277,8 @@ export default function QuanLyBanSaoPage() {
               runBulk('mark_damaged');
             }
           }}
-        />
-        <Section3
+        />}
+        {!activeBook ? <BookGroups rows={rows} loading={loading} error={error} pagination={pagination} onOpen={openBook} onPageChange={setPage} onReload={loadCopies} /> : <Section3
           rows={rows}
           loading={loading}
           error={error}
@@ -261,8 +286,9 @@ export default function QuanLyBanSaoPage() {
           pageSize={pageSize}
           selected={selected}
           setSelected={setSelected}
-          onPageChange={setPage}
+          onPageChange={(n) => { setSelected([]); setPage(n); }}
           onPageSizeChange={(n) => {
+            setSelected([]);
             setPageSize(n);
             setPage(1);
           }}
@@ -272,7 +298,7 @@ export default function QuanLyBanSaoPage() {
           onEdit={(copy) => setEditingCopy(copy)}
           onReportIssue={reportIssue}
           onDelete={deleteCopy}
-        />
+        />}
         <Section4
           createOpen={createOpen}
           onCloseCreate={() => setCreateOpen(false)}
