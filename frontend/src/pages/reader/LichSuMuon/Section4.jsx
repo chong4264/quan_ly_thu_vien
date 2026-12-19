@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { assetUrl } from '../../../lib/api';
 import { CONDITION, fmtDate, fmtTime, money } from '../../../lib/format';
+import ReadingPassport from '../../../components/reader/ReadingPassport';
 
 function Cover({ row, className = 'w-9 h-12' }) {
   const [broken, setBroken] = useState(false);
@@ -186,7 +187,7 @@ export default function Section4({
                 <th className="py-2.5 px-4 font-semibold w-28">Ngày trả</th>
                 <th className="py-2.5 px-4 font-semibold w-24 text-center">Gia hạn</th>
                 <th className="py-2.5 px-4 font-semibold w-48">Trạng thái</th>
-                <th className="py-2.5 px-4 font-semibold w-24 text-right">Thao tác</th>
+                <th className="py-2.5 px-4 font-semibold w-48 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-container">
@@ -251,6 +252,7 @@ export default function Section4({
                   </td>
                   <td className="py-3 px-4"><StatusBadge row={row} /></td>
                   <td className="py-3 px-4 text-right">
+                    {row.isReturned && row.returnedAt && <ReadingPassport item={row} stamp />}
                     <button
                       className="p-1 text-on-surface-variant hover:text-primary-container hover:bg-surface-container-low rounded-sm transition-colors"
                       title="Chi tiết phiếu"

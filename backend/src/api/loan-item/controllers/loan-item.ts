@@ -8,6 +8,15 @@ interface RemindRequestBody {
 export default factories.createCoreController(
   "api::loan-item.loan-item",
   ({ strapi }) => ({
+    async getReadingPassport(ctx) {
+      ctx.body = await strapi.service("api::loan-item.loan-item")
+        .readingPassportForUser(ctx.state.user, ctx.params.documentId);
+    },
+
+    async saveReadingPassport(ctx) {
+      ctx.body = await strapi.service("api::loan-item.loan-item")
+        .saveReadingPassportForUser(ctx.state.user, ctx.params.documentId, ctx.request.body);
+    },
 
     // 1. Lấy danh sách sách mượn theo độc giả
     async byPatron(ctx) {

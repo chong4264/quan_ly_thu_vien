@@ -20,25 +20,35 @@ export default function QuanLyTheLoaiPage() {
   const [showShelfModal, setShowShelfModal] = useState(false);
   const [showDdcGuide, setShowDdcGuide] = useState(false);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(() => {
+    const query = {};
+    if (filters.q.trim()) query.q = filters.q.trim();
+    if (filters.status) query.status = filters.status;
+    if (filters.shelf) query.shelf = filters.shelf;
+    if (filters.ddcGroup) query.ddcGroup = filters.ddcGroup;
+    return api(`/categories/manage?${qs(query)}`)
+      .then((res) => {
+        setRows(res.data || []);
+        setSummary(res.summary || null);
+        setShelves(res.shelves || []);
+      })
+      .catch((e) => { setError(e.message || 'Không tải được danh sách thể loại'); })
+      .finally(() => { setLoading(false); });
+  }, [filters]);
+
+  const reloadData = () => {
     setLoading(true);
     setError('');
-    try {
-      const query = {};
-      if (filters.q.trim()) query.q = filters.q.trim();
-      if (filters.status) query.status = filters.status;
-      if (filters.shelf) query.shelf = filters.shelf;
-      if (filters.ddcGroup) query.ddcGroup = filters.ddcGroup;
-      const res = await api(`/categories/manage?${qs(query)}`);
-      setRows(res.data || []);
-      setSummary(res.summary || null);
-      setShelves(res.shelves || []);
-    } catch (e) {
-      setError(e.message || 'Không tải được danh sách thể loại');
-    } finally {
-      setLoading(false);
-    }
-  }, [filters]);
+    return loadData();
+  };
+
+  const changeFilters = (update) => {
+    const next = typeof update === 'function' ? update(filters) : update;
+    if (next === filters) return;
+    setFilters(next);
+    setLoading(true);
+    setError('');
+  };
 
   useEffect(() => {
     loadData();
@@ -62,7 +72,7 @@ export default function QuanLyTheLoaiPage() {
     try {
       await api(`/categories/manage/${encodeURIComponent(cat.documentId)}`, { method: 'DELETE' });
       toast('Đã xóa thể loại');
-      loadData();
+      reloadData();
     } catch (e) {
       toast(e.message || 'Không thể xóa thể loại');
     }
@@ -104,13 +114,13 @@ export default function QuanLyTheLoaiPage() {
       <div className="flex flex-col w-full">
         <QuanLyTheLoai
           filters={filters}
-          setFilters={setFilters}
+          setFilters={changeFilters}
           rows={rows}
           shelves={shelves}
           summary={summary}
           loading={loading}
           error={error}
-          onReload={loadData}
+          onReload={reloadData}
           onCreate={openCreateCategory}
           onEdit={(cat) => setEditingCategory({
             documentId: cat.documentId,
@@ -134,11 +144,11 @@ export default function QuanLyTheLoaiPage() {
           shelves={shelves}
           onSavedCategory={() => {
             setEditingCategory(null);
-            loadData();
+            reloadData();
           }}
           showShelfModal={showShelfModal}
           onCloseShelfModal={() => setShowShelfModal(false)}
-          onShelvesChanged={loadData}
+          onShelvesChanged={reloadData}
           showDdcGuide={showDdcGuide}
           onCloseDdcGuide={() => setShowDdcGuide(false)}
         />

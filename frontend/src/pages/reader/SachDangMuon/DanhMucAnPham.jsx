@@ -4,6 +4,7 @@ import { assetUrl } from '../../../lib/api';
 import { fmtDate, money } from '../../../lib/format';
 import { renewMyLoan } from '../../../lib/reader-loans';
 import { useToast } from '../../../context/ToastContext';
+import ReadingPassport from '../../../components/reader/ReadingPassport';
 
 const CARD_STATUS = {
   active: 'Đang hoạt động',
@@ -242,6 +243,7 @@ export default function DanhMucAnPham({ payload, loading, error, onRetry, onRelo
 
                   <div className="mt-space-lg pt-space-md flex flex-wrap items-start gap-space-sm">
                     <RenewButton item={item} busy={busyId === item.loanItemId} onRenew={renew} />
+                    <ReadingPassport item={item} />
                     {overdue && (
                       <span className="font-label-sm text-label-sm text-error flex items-center gap-1 mt-2">
                         <span className="material-symbols-outlined text-[16px]">info</span>

@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { Client } = require('pg');
-require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
+const { loadIntegrationEnvironment, assertTestBackend } = require('./integration-test-support.cjs');
+loadIntegrationEnvironment();
 
 const appDir = path.resolve(__dirname, '..');
 const database = `library_check_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
@@ -51,7 +52,10 @@ async function main() {
   });
   process.chdir(appDir);
   const { createStrapi } = require('@strapi/strapi');
-  app = await createStrapi({ appDir, distDir: path.join(appDir, 'dist'), serveAdminPanel: false }).load();
+  const testApp = createStrapi({ appDir, distDir: path.join(appDir, 'dist'), serveAdminPanel: false });
+  console.log(`[test target] ${assertTestBackend(testApp, database)}`);
+  app = testApp;
+  await app.load();
   await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${app.server.httpServer.address().port}`;
   const roles = await app.db.query('plugin::users-permissions.role').findMany();

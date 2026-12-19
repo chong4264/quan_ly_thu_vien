@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import Section1 from './Section1';
@@ -25,25 +25,28 @@ const Notice = ({ icon, text }) => (
 export default function ChiTietSachPage() {
   const [sp] = useSearchParams();
   const id = sp.get('id') || '';
+  return <BookDetail key={id} id={id} />;
+}
+
+function BookDetail({ id }) {
   const [book, setBook] = useState(null);
   const [related, setRelated] = useState([]);
   const [loading, setLoading] = useState(!!id);
   const [error, setError] = useState('');
-  const reqId = useRef(0);
 
   useEffect(() => {
     if (!id) return;
-    const n = ++reqId.current;
-    setLoading(true); setError(''); setBook(null); setRelated([]);
+    let active = true;
     window.scrollTo(0, 0);
     api(`/books/${encodeURIComponent(id)}/detail`)
-      .then((r) => n === reqId.current && setBook(r.data))
-      .catch((e) => n === reqId.current && setError(e.message))
-      .finally(() => n === reqId.current && setLoading(false));
+      .then((r) => active && setBook(r.data))
+      .catch((e) => active && setError(e.message))
+      .finally(() => active && setLoading(false));
     // Mục gợi ý chỉ là phụ: lỗi thì bỏ qua, không chặn trang chính
     api(`/books/${encodeURIComponent(id)}/related?limit=4`)
-      .then((r) => n === reqId.current && setRelated(r.data))
+      .then((r) => active && setRelated(r.data))
       .catch(() => {});
+    return () => { active = false; };
   }, [id]);
 
   if (!id) return <Shell><Notice icon="menu_book" text="Chưa chọn sách nào. Hãy tra cứu và bấm “Chi tiết” ở một đầu sách." /></Shell>;

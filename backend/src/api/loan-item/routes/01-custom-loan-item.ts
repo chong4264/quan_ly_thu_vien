@@ -1,5 +1,17 @@
 export default {
   routes: [
+    {
+      method: "GET",
+      path: "/loan-items/me/:documentId/reading-passport",
+      handler: "loan-item.getReadingPassport",
+      config: { auth: {}, policies: ["global::is-library-reader"] },
+    },
+    {
+      method: "PUT",
+      path: "/loan-items/me/:documentId/reading-passport",
+      handler: "loan-item.saveReadingPassport",
+      config: { auth: {}, policies: ["global::is-library-reader"] },
+    },
     // API cá nhân: độc giả đang đăng nhập chỉ thao tác trên hồ sơ Patron gắn với tài khoản.
     {
       method: "GET",

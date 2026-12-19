@@ -1,6 +1,7 @@
 import { factories } from "@strapi/strapi";
 import type { Core } from "@strapi/strapi";
 import { lockDocument } from "../../../utils/circulation-locks";
+import { readPassport, savePassport } from "../../../utils/reading-passport";
 import {
   ACTIVE, ApplicationError, ForbiddenError, NotFoundError, UID, UnauthorizedError,
   addDays, compensationTable, daysBetween, docs, getSettings, lateDays, todayStr,
@@ -134,10 +135,10 @@ function historyItemDto(item: any, patron: any, today: string, finePerDay: numbe
   const dueDate: string = item.dueDate;
   const loanedAt: string | null = loan.loanedAt ?? null;
   const loanedDate = loanedAt ? todayStr(new Date(loanedAt)) : null;
-  const returnedAt: string | null = item.returnedAt ?? null;
-  const returnedDate = returnedAt ? todayStr(new Date(returnedAt)) : null;
   const receipt = one(item.returnReceipt);
-  const isReturned = item.status === "returned" || (!!returnedAt && !ACTIVE.includes(item.status));
+  const returnedAt: string | null = item.returnedAt ?? receipt?.returnedAt ?? null;
+  const returnedDate = returnedAt ? todayStr(new Date(returnedAt)) : null;
+  const isReturned = item.status === "returned" || !!returnedAt;
 
   let status: HistoryStatus;
   let late = 0;
@@ -222,6 +223,14 @@ const historyStats = (rows: any[]) => {
 };
 
 export default factories.createCoreService("api::loan-item.loan-item", ({ strapi }) => ({
+  async readingPassportForUser(user: any, documentId: string) {
+    return readPassport(strapi, await findPatronByUser(strapi, user), documentId);
+  },
+
+  async saveReadingPassportForUser(user: any, documentId: string, body: any) {
+    return savePassport(strapi, await findPatronByUser(strapi, user), documentId, body);
+  },
+
   // ═══════════ DANH SÁCH SÁCH ĐANG MƯỢN CỦA 1 ĐỘC GIẢ (quầy thủ thư) ═══════════
   async byPatron(barcode?: string) {
     if (!barcode) throw new ApplicationError("Cần truyền barcode");

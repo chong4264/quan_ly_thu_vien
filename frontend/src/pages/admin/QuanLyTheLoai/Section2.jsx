@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../lib/api';
 import { useToast } from '../../../context/ToastContext';
 
@@ -211,21 +211,19 @@ function ShelfManagerModal({ onClose, onChanged }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const loadShelves = async () => {
+  const loadShelves = useCallback(() => api('/shelfs/manage')
+    .then((res) => { setShelves(res.data || []); })
+    .catch((e) => { setError(e.message); })
+    .finally(() => { setLoading(false); }), []);
+
+  const reloadShelves = () => {
     setLoading(true);
-    try {
-      const res = await api('/shelfs/manage');
-      setShelves(res.data || []);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
+    return loadShelves();
   };
 
   useEffect(() => {
     loadShelves();
-  }, []);
+  }, [loadShelves]);
 
   const resetForm = () => setForm({ documentId: '', code: '', zone: '', floor: '', description: '' });
 
@@ -258,7 +256,7 @@ function ShelfManagerModal({ onClose, onChanged }) {
         toast('Đã thêm kệ sách mới');
       }
       resetForm();
-      await loadShelves();
+      await reloadShelves();
       onChanged();
     } catch (err) {
       setError(err.message);
@@ -272,7 +270,7 @@ function ShelfManagerModal({ onClose, onChanged }) {
     try {
       await api(`/shelfs/manage/${encodeURIComponent(shelf.documentId)}`, { method: 'DELETE' });
       toast('Đã xóa kệ sách');
-      await loadShelves();
+      await reloadShelves();
       onChanged();
     } catch (err) {
       toast(err.message || 'Không thể xóa kệ sách');

@@ -34,9 +34,19 @@ Trạng thái yêu cầu gồm chờ nhận tại quầy, đã giao sách, đã 
 
 ## Kiểm tra tích hợp PostgreSQL
 
+Trên Windows, xem [hướng dẫn PostgreSQL và nhập mật khẩu tại máy](KIEM_THU_POSTGRESQL_WINDOWS.md). Runner chuẩn bị môi trường test riêng, kiểm tra đăng nhập/quyền tạo database và chạy ba bài mượn–trả, tìm kiếm và [Hộ chiếu đọc sách](HO_CHIEU_DOC_SACH.md):
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\backend\scripts\run-postgresql-checks.ps1
+```
+
+Nếu đã chuẩn bị đầy đủ môi trường test, có thể chạy trực tiếp các lệnh cũ bên dưới; hai script hỗ trợ `ENV_PATH` để chọn file môi trường riêng và kiểm tra cấu hình thực tế của backend trước khi nạp dữ liệu.
+
 ```powershell
 npm --prefix backend run build
 node backend/scripts/check-circulation.cjs
+node backend/scripts/check-reader-search.cjs
+node backend/scripts/check-reading-passport.cjs
 ```
 
-Script dùng kết nối PostgreSQL cục bộ từ `backend/.env`, tạo database tạm tên `library_check_*` rồi xóa sau khi kiểm tra. Tài khoản PostgreSQL cần quyền tạo database. Script kiểm tra phân quyền, liên kết độc giả, yêu cầu online, lập phiếu và các thao tác đồng thời.
+Khi chạy trực tiếp, các script đọc file `ENV_PATH` nếu được chỉ định, mặc định là `backend/.env`. Chúng dùng PostgreSQL cục bộ, tự khởi động backend trên database mới có tên `library_check_*`, `reader_search_*` hoặc `reading_passport_*`, rồi xóa database vừa tạo sau khi kiểm tra. Tài khoản PostgreSQL cần quyền tạo database. Bài circulation kiểm tra phân quyền, liên kết độc giả, yêu cầu online, lập phiếu và các thao tác đồng thời; bài reader search kiểm tra tìm kiếm và lọc sách qua HTTP.

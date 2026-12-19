@@ -13,21 +13,23 @@ export default function DashboardTongQuanPage() {
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
 
-  const loadDashboard = useCallback(async (isManualSync = false) => {
+  const loadDashboard = useCallback((isManualSync = false) => api('/loans/dashboard')
+    .then((res) => {
+      setData(res);
+      if (isManualSync) toast('Đã đồng bộ dữ liệu mới nhất');
+    })
+    .catch((e) => { setError(e.message || 'Không tải được dữ liệu bảng điều khiển'); })
+    .finally(() => {
+      setLoading(false);
+      setSyncing(false);
+    }), [toast]);
+
+  const reloadDashboard = (isManualSync = false) => {
     if (isManualSync) setSyncing(true);
     else setLoading(true);
     setError('');
-    try {
-      const res = await api('/loans/dashboard');
-      setData(res);
-      if (isManualSync) toast('Đã đồng bộ dữ liệu mới nhất');
-    } catch (e) {
-      setError(e.message || 'Không tải được dữ liệu bảng điều khiển');
-    } finally {
-      setLoading(false);
-      setSyncing(false);
-    }
-  }, [toast]);
+    return loadDashboard(isManualSync);
+  };
 
   useEffect(() => {
     loadDashboard(false);
@@ -66,7 +68,7 @@ export default function DashboardTongQuanPage() {
             today={data?.today}
             syncing={syncing}
             onExport={handleExportQuickCsv}
-            onSync={() => loadDashboard(true)}
+            onSync={() => reloadDashboard(true)}
           />
 
           {loading && !data && (
@@ -78,7 +80,7 @@ export default function DashboardTongQuanPage() {
           {error && (
             <div role="alert" className="p-4 bg-error-container text-on-error-container rounded-sm flex items-center justify-between">
               <span>{error}</span>
-              <button type="button" onClick={() => loadDashboard(false)} className="underline font-semibold">Thử lại</button>
+              <button type="button" onClick={() => reloadDashboard(false)} className="underline font-semibold">Thử lại</button>
             </div>
           )}
 
@@ -95,7 +97,7 @@ export default function DashboardTongQuanPage() {
                 transactions={data.recentTransactions || []}
                 overdueAlerts={data.overdueAlerts || []}
                 finePerDay={data.finePerDay || 1000}
-                onReminded={() => loadDashboard(false)}
+                onReminded={() => reloadDashboard(false)}
               />
             </>
           )}

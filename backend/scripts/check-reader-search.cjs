@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { Client } = require('pg');
-require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
+const { loadIntegrationEnvironment, assertTestBackend } = require('./integration-test-support.cjs');
+loadIntegrationEnvironment();
 const appDir = path.resolve(__dirname, '..');
 const database = `reader_search_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
 assert.equal(process.env.DATABASE_CLIENT, 'postgres');
@@ -31,7 +32,10 @@ async function main() {
   Object.assign(process.env, { DATABASE_NAME: database, DATABASE_SCHEMA: 'public', DATABASE_URL: '',
     NODE_ENV: 'test', HOST: '127.0.0.1', PORT: ui ? '1339' : '0', STRAPI_TELEMETRY_DISABLED: 'true' });
   process.chdir(appDir);
-  app = await require('@strapi/strapi').createStrapi({ appDir, distDir: path.join(appDir, 'dist'), serveAdminPanel: false }).load();
+  const testApp = require('@strapi/strapi').createStrapi({ appDir, distDir: path.join(appDir, 'dist'), serveAdminPanel: false });
+  console.log(`[test target] ${assertTestBackend(testApp, database)}`);
+  app = testApp;
+  await app.load();
   await new Promise((resolve) => app.server.listen(ui ? 1339 : 0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${app.server.httpServer.address().port}`;
   const role = await app.db.query('plugin::users-permissions.role').findOne({ where: { type: 'reader' } });
