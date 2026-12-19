@@ -1,0 +1,160 @@
+diff --git a/node_modules/@strapi/content-manager/dist/server/controllers/collection-types.js b/node_modules/@strapi/content-manager/dist/server/controllers/collection-types.js
+index 8fac944..8cc3679 100644
+--- a/node_modules/@strapi/content-manager/dist/server/controllers/collection-types.js
++++ b/node_modules/@strapi/content-manager/dist/server/controllers/collection-types.js
+@@ -10,6 +10,7 @@ var metadata = require('./utils/metadata.js');
+ var documentStatus = require('./utils/document-status.js');
+ var populate = require('../services/utils/populate.js');
+ var draftRelations = require('../services/utils/draft-relations.js');
++var localeUtils = require('./utils/locale.js');
+ 
+ /**
+  * Returns documentIds for (documentId, locale) that have both draft and published,
+@@ -544,7 +545,8 @@ var collectionTypes = {
+         }
+         const permissionQuery = await permissionChecker.sanitizedQuery.delete(ctx.query);
+         const populate = await index.getService('populate-builder')(model).populateFromQuery(permissionQuery).build();
+-        const { locale } = await dimensions.getDocumentLocaleAndStatus(ctx.query, model);
++        const { locale: requestedLocale } = await dimensions.getDocumentLocaleAndStatus(ctx.query, model);
++        const locale = localeUtils.getLocaleFilter(model, requestedLocale);
+         // Find locales to delete
+         const documentLocales = await documentManager.findLocales(id, model, {
+             populate,
+@@ -724,9 +726,10 @@ var collectionTypes = {
+         if (permissionChecker.cannot.unpublish()) {
+             return ctx.forbidden();
+         }
+-        const { locale } = await dimensions.getDocumentLocaleAndStatus(body, model, {
++        const { locale: requestedLocale } = await dimensions.getDocumentLocaleAndStatus(body, model, {
+             allowMultipleLocales: true
+         });
++        const locale = localeUtils.getLocaleFilter(model, requestedLocale);
+         const entities = await documentManager.findLocales(documentIds, model, {
+             locale,
+             isPublished: true
+@@ -838,7 +841,8 @@ var collectionTypes = {
+         }
+         const permissionQuery = await permissionChecker.sanitizedQuery.delete(query);
+         const populate = await index.getService('populate-builder')(model).populateFromQuery(permissionQuery).build();
+-        const { locale } = await dimensions.getDocumentLocaleAndStatus(body, model);
++        const { locale: requestedLocale } = await dimensions.getDocumentLocaleAndStatus(body, model);
++        const locale = localeUtils.getLocaleFilter(model, requestedLocale);
+         const documentLocales = await documentManager.findLocales(documentIds, model, {
+             populate,
+             locale
+diff --git a/node_modules/@strapi/content-manager/dist/server/controllers/collection-types.mjs b/node_modules/@strapi/content-manager/dist/server/controllers/collection-types.mjs
+index 524a8d2..7438742 100644
+--- a/node_modules/@strapi/content-manager/dist/server/controllers/collection-types.mjs
++++ b/node_modules/@strapi/content-manager/dist/server/controllers/collection-types.mjs
+@@ -8,6 +8,7 @@ import { formatDocumentWithMetadata } from './utils/metadata.mjs';
+ import { indexByDocumentId } from './utils/document-status.mjs';
+ import { buildDeepPopulate, getPopulateForLocalizations } from '../services/utils/populate.mjs';
+ import { EMPTY_DRAFT_RELATION_COUNTS } from '../services/utils/draft-relations.mjs';
++import { getLocaleFilter } from './utils/locale.mjs';
+ 
+ /**
+  * Returns documentIds for (documentId, locale) that have both draft and published,
+@@ -542,7 +543,8 @@ var collectionTypes = {
+         }
+         const permissionQuery = await permissionChecker.sanitizedQuery.delete(ctx.query);
+         const populate = await getService('populate-builder')(model).populateFromQuery(permissionQuery).build();
+-        const { locale } = await getDocumentLocaleAndStatus(ctx.query, model);
++        const { locale: requestedLocale } = await getDocumentLocaleAndStatus(ctx.query, model);
++        const locale = getLocaleFilter(model, requestedLocale);
+         // Find locales to delete
+         const documentLocales = await documentManager.findLocales(id, model, {
+             populate,
+@@ -722,9 +724,10 @@ var collectionTypes = {
+         if (permissionChecker.cannot.unpublish()) {
+             return ctx.forbidden();
+         }
+-        const { locale } = await getDocumentLocaleAndStatus(body, model, {
++        const { locale: requestedLocale } = await getDocumentLocaleAndStatus(body, model, {
+             allowMultipleLocales: true
+         });
++        const locale = getLocaleFilter(model, requestedLocale);
+         const entities = await documentManager.findLocales(documentIds, model, {
+             locale,
+             isPublished: true
+@@ -836,7 +839,8 @@ var collectionTypes = {
+         }
+         const permissionQuery = await permissionChecker.sanitizedQuery.delete(query);
+         const populate = await getService('populate-builder')(model).populateFromQuery(permissionQuery).build();
+-        const { locale } = await getDocumentLocaleAndStatus(body, model);
++        const { locale: requestedLocale } = await getDocumentLocaleAndStatus(body, model);
++        const locale = getLocaleFilter(model, requestedLocale);
+         const documentLocales = await documentManager.findLocales(documentIds, model, {
+             populate,
+             locale
+diff --git a/node_modules/@strapi/content-manager/dist/server/controllers/single-types.js b/node_modules/@strapi/content-manager/dist/server/controllers/single-types.js
+index 4fad0cd..123a32c 100644
+--- a/node_modules/@strapi/content-manager/dist/server/controllers/single-types.js
++++ b/node_modules/@strapi/content-manager/dist/server/controllers/single-types.js
+@@ -6,6 +6,7 @@ var index = require('../utils/index.js');
+ var metadata = require('./utils/metadata.js');
+ var populate = require('../services/utils/populate.js');
+ var draftRelations = require('../services/utils/draft-relations.js');
++var localeUtils = require('./utils/locale.js');
+ 
+ const buildPopulateFromQuery = async (query, model)=>{
+     return index.getService('populate-builder')(model).populateFromQuery(query).populateDeep(Infinity).countRelations().withPopulateOverride(populate.getPopulateForLocalizations(model)).build();
+@@ -157,7 +158,8 @@ var singleTypes = {
+         }
+         const sanitizedQuery = await permissionChecker.sanitizedQuery.delete(query);
+         const populate = await buildPopulateFromQuery(sanitizedQuery, model);
+-        const { locale } = await dimensions.getDocumentLocaleAndStatus(query, model);
++        const { locale: requestedLocale } = await dimensions.getDocumentLocaleAndStatus(query, model);
++        const locale = localeUtils.getLocaleFilter(model, requestedLocale);
+         const documentLocales = await documentManager.findLocales(undefined, model, {
+             populate,
+             locale
+diff --git a/node_modules/@strapi/content-manager/dist/server/controllers/single-types.mjs b/node_modules/@strapi/content-manager/dist/server/controllers/single-types.mjs
+index 1e57aea..805b0df 100644
+--- a/node_modules/@strapi/content-manager/dist/server/controllers/single-types.mjs
++++ b/node_modules/@strapi/content-manager/dist/server/controllers/single-types.mjs
+@@ -4,6 +4,7 @@ import { getService } from '../utils/index.mjs';
+ import { formatDocumentWithMetadata } from './utils/metadata.mjs';
+ import { getPopulateForLocalizations } from '../services/utils/populate.mjs';
+ import { EMPTY_DRAFT_RELATION_COUNTS } from '../services/utils/draft-relations.mjs';
++import { getLocaleFilter } from './utils/locale.mjs';
+ 
+ const buildPopulateFromQuery = async (query, model)=>{
+     return getService('populate-builder')(model).populateFromQuery(query).populateDeep(Infinity).countRelations().withPopulateOverride(getPopulateForLocalizations(model)).build();
+@@ -155,7 +156,8 @@ var singleTypes = {
+         }
+         const sanitizedQuery = await permissionChecker.sanitizedQuery.delete(query);
+         const populate = await buildPopulateFromQuery(sanitizedQuery, model);
+-        const { locale } = await getDocumentLocaleAndStatus(query, model);
++        const { locale: requestedLocale } = await getDocumentLocaleAndStatus(query, model);
++        const locale = getLocaleFilter(model, requestedLocale);
+         const documentLocales = await documentManager.findLocales(undefined, model, {
+             populate,
+             locale
+diff --git a/node_modules/@strapi/content-manager/dist/server/controllers/utils/locale.js b/node_modules/@strapi/content-manager/dist/server/controllers/utils/locale.js
+new file mode 100644
+index 0000000..881229c
+--- /dev/null
++++ b/node_modules/@strapi/content-manager/dist/server/controllers/utils/locale.js
+@@ -0,0 +1,9 @@
++'use strict';
++
++// Non-localized documents have no locale; use a locale filter only for i18n types.
++const getLocaleFilter = (model, locale) => {
++    const contentType = strapi.contentTypes[model];
++    return contentType && strapi.localization.isLocalizedContentType(contentType) ? locale : undefined;
++};
++
++exports.getLocaleFilter = getLocaleFilter;
+diff --git a/node_modules/@strapi/content-manager/dist/server/controllers/utils/locale.mjs b/node_modules/@strapi/content-manager/dist/server/controllers/utils/locale.mjs
+new file mode 100644
+index 0000000..d0aa999
+--- /dev/null
++++ b/node_modules/@strapi/content-manager/dist/server/controllers/utils/locale.mjs
+@@ -0,0 +1,7 @@
++// Non-localized documents have no locale; use a locale filter only for i18n types.
++const getLocaleFilter = (model, locale) => {
++    const contentType = strapi.contentTypes[model];
++    return contentType && strapi.localization.isLocalizedContentType(contentType) ? locale : undefined;
++};
++
++export { getLocaleFilter };

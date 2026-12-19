@@ -4,6 +4,7 @@
   "private": true,
   "description": "A Strapi application",
   "scripts": {
+    "postinstall": "patch-package --error-on-fail",
     "build": "strapi build",
     "console": "strapi console",
     "deploy": "strapi deploy",
@@ -21,6 +22,7 @@
     "@strapi/strapi": "5.61.0",
     "better-sqlite3": "12.11.1",
     "mysql2": "^3.24.6",
+    "patch-package": "8.0.1",
     "pg": "^8.23.1",
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
