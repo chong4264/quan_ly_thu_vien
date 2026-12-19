@@ -3,7 +3,13 @@ const BG_CLASSES = ['bg-primary-container', 'bg-secondary', 'bg-tertiary-contain
 
 export default function TyLeKhaiThac({ totalBorrowed, patronTypeBreakdown, peakHours }) {
   const circumference = 2 * Math.PI * 14; // ~87.96
+  const segments = [];
   let offset = 0;
+  for (const pt of patronTypeBreakdown) {
+    const len = (pt.percentage / 100) * circumference;
+    segments.push({ pt, len, dashOffset: -offset });
+    offset += len;
+  }
 
   const topSlot = [...peakHours].sort((a, b) => b.count - a.count)[0];
 
@@ -25,11 +31,8 @@ export default function TyLeKhaiThac({ totalBorrowed, patronTypeBreakdown, peakH
             <div className="relative w-40 h-40">
               <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
                 <circle cx="18" cy="18" fill="transparent" r="14" stroke="#e7eeff" strokeWidth="4.5" />
-                {patronTypeBreakdown.map((pt, idx) => {
-                  const len = (pt.percentage / 100) * circumference;
+                {segments.map(({ pt, len, dashOffset }, idx) => {
                   const dashArray = `${len} ${circumference - len}`;
-                  const dashOffset = -offset;
-                  offset += len;
                   return (
                     <circle
                       key={pt.name}

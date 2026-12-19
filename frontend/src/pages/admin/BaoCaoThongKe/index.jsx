@@ -19,24 +19,34 @@ export default function BaoCaoThongKePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadReports = useCallback(async () => {
+  const loadReports = useCallback(() => {
+    const query = { range: filters.range };
+    if (filters.range === 'custom' && filters.from && filters.to) {
+      query.from = filters.from;
+      query.to = filters.to;
+    }
+    if (filters.patronType) query.patronType = filters.patronType;
+    return api(`/loans/reports?${qs(query)}`)
+      .then(setData)
+      .catch((e) => { setError(e.message || 'Không tải được báo cáo thống kê'); })
+      .finally(() => { setLoading(false); });
+  }, [filters]);
+
+  const reloadReports = () => {
     setLoading(true);
     setError('');
-    try {
-      const query = { range: filters.range };
-      if (filters.range === 'custom' && filters.from && filters.to) {
-        query.from = filters.from;
-        query.to = filters.to;
-      }
-      if (filters.patronType) query.patronType = filters.patronType;
-      const res = await api(`/loans/reports?${qs(query)}`);
-      setData(res);
-    } catch (e) {
-      setError(e.message || 'Không tải được báo cáo thống kê');
-    } finally {
-      setLoading(false);
+    return loadReports();
+  };
+
+  const changeFilters = (update) => {
+    const next = typeof update === 'function' ? update(filters) : update;
+    if (next === filters) return;
+    setFilters(next);
+    if (next.range !== 'custom' || (next.from && next.to)) {
+      setLoading(true);
+      setError('');
     }
-  }, [filters]);
+  };
 
   useEffect(() => {
     if (filters.range === 'custom' && (!filters.from || !filters.to)) return;
@@ -84,7 +94,7 @@ export default function BaoCaoThongKePage() {
         <div className="p-space-lg max-w-[1600px] w-full mx-auto space-y-space-lg">
           <Section1
             filters={filters}
-            setFilters={setFilters}
+            setFilters={changeFilters}
             patronTypes={data?.patronTypes || []}
             onPrint={() => window.print()}
             onExport={handleExportReport}
@@ -99,7 +109,7 @@ export default function BaoCaoThongKePage() {
           {error && (
             <div role="alert" className="p-4 bg-error-container text-on-error-container rounded-sm flex items-center justify-between">
               <span>{error}</span>
-              <button type="button" onClick={loadReports} className="underline font-semibold">Thử lại</button>
+              <button type="button" onClick={reloadReports} className="underline font-semibold">Thử lại</button>
             </div>
           )}
 
@@ -117,7 +127,7 @@ export default function BaoCaoThongKePage() {
               />
               <DanhSachBanDoc
                 rows={data.overdueList || []}
-                onRefresh={loadReports}
+                onRefresh={reloadReports}
               />
             </>
           )}

@@ -6,6 +6,8 @@ import ReturnItemCard from './ReturnItemCard';
 
 export default function ReturnList({ patron, onDone }) {
   const toast = useToast();
+  const code = patron?.cardBarcode || patron?.studentCode;
+  const [previousCode, setPreviousCode] = useState(code);
   const [items, setItems] = useState([]);
   const [finePerDay, setFinePerDay] = useState(0);
   const [busyId, setBusyId] = useState(null);
@@ -13,16 +15,24 @@ export default function ReturnList({ patron, onDone }) {
   const [scan, setScan] = useState('');
   const [highlight, setHighlight] = useState(null);
 
-  const code = patron?.cardBarcode || patron?.studentCode;
-  const load = useCallback(async () => {
-    if (!code) return setItems([]);
-    try {
-      const r = await api(`/loan-items/by-patron?${qs({ barcode: code })}`);
-      setItems(r.data);
-      setFinePerDay(r.finePerDay ?? 0);
-    } catch (e) { toast(e.message); }
-  }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); setResult(null); setHighlight(null); }, [load]);
+  // Reset only the patron-dependent state; keep the scan and in-flight action.
+  if (previousCode !== code) {
+    setPreviousCode(code);
+    setResult(null);
+    setHighlight(null);
+    if (!code) setItems([]);
+  }
+
+  const load = useCallback(() => {
+    if (!code) return Promise.resolve();
+    return api(`/loan-items/by-patron?${qs({ barcode: code })}`)
+      .then((r) => {
+        setItems(r.data);
+        setFinePerDay(r.finePerDay ?? 0);
+      })
+      .catch((e) => { toast(e.message); });
+  }, [code, toast]);
+  useEffect(() => { load(); }, [load]);
 
   const doReturn = async (body) => {
     setBusyId(body.loanItemId);

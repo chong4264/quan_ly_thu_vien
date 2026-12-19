@@ -275,6 +275,8 @@ const READER_ACTIONS = [
   "api::loan-item.loan-item.meCurrent",
   "api::loan-item.loan-item.meHistory",
   "api::loan-item.loan-item.renewMine",
+  "api::loan-item.loan-item.getReadingPassport",
+  "api::loan-item.loan-item.saveReadingPassport",
   ...["mine", "createMine", "cancelMine"].map(
     (action) => `api::loan-request.loan-request.${action}`,
   ),

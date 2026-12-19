@@ -11,6 +11,20 @@
   },
   "pluginOptions": {},
   "attributes": {
+    "readingNote": {
+      "type": "text",
+      "private": true,
+      "maxLength": 4000
+    },
+    "readingPage": {
+      "type": "integer",
+      "private": true,
+      "min": 1
+    },
+    "readingNoteUpdatedAt": {
+      "type": "datetime",
+      "private": true
+    },
     "dueDate": {
       "type": "date",
       "required": true

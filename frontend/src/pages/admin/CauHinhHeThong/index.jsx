@@ -24,18 +24,16 @@ export default function CauHinhHeThongPage() {
     setSavedSnapshot(JSON.stringify({ settings: s, patronTypes: pt }));
   }, []);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(() => api('/library-settings/manage')
+    .then(applyResponse)
+    .catch((e) => { setError(e.message || 'Không tải được cấu hình hệ thống'); })
+    .finally(() => { setLoading(false); }), [applyResponse]);
+
+  const reloadData = () => {
     setLoading(true);
     setError('');
-    try {
-      const res = await api('/library-settings/manage');
-      applyResponse(res);
-    } catch (e) {
-      setError(e.message || 'Không tải được cấu hình hệ thống');
-    } finally {
-      setLoading(false);
-    }
-  }, [applyResponse]);
+    return loadData();
+  };
 
   useEffect(() => {
     loadData();
@@ -114,7 +112,7 @@ export default function CauHinhHeThongPage() {
           {!loading && error && (
             <div role="alert" className="p-4 bg-error-container text-on-error-container rounded-sm flex items-center justify-between">
               <span>{error}</span>
-              <button type="button" onClick={loadData} className="underline font-semibold">Thử lại</button>
+              <button type="button" onClick={reloadData} className="underline font-semibold">Thử lại</button>
             </div>
           )}
 
@@ -125,7 +123,7 @@ export default function CauHinhHeThongPage() {
               setSettings={setSettings}
               patronTypes={patronTypes}
               setPatronTypes={setPatronTypes}
-              onReload={loadData}
+              onReload={reloadData}
             />
           )}
 
