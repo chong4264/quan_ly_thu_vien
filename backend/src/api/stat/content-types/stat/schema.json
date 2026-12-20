@@ -1,0 +1,103 @@
+{
+  "kind": "collectionType",
+  "collectionName": "stats",
+  "info": {
+    "singularName": "stat",
+    "pluralName": "stats",
+    "displayName": "Thống kê Dashboard"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "snapshotDate": {
+      "type": "date",
+      "required": true,
+      "unique": true
+    },
+    "generatedAt": {
+      "type": "datetime",
+      "required": true
+    },
+    "totalBooks": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "newBooksThisMonth": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "totalCopies": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "availableCopies": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "borrowedCopies": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "issueCopies": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "totalPatrons": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "activePatrons": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "borrowingItems": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "circulationRate": {
+      "type": "decimal",
+      "default": 0
+    },
+    "overdueItems": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "collectedFine": {
+      "type": "decimal",
+      "default": 0
+    },
+    "unpaidFine": {
+      "type": "decimal",
+      "default": 0
+    },
+    "pendingRequests": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "monthlyTrend": {
+      "type": "json"
+    },
+    "topCategories": {
+      "type": "json"
+    },
+    "inventoryDistribution": {
+      "type": "json"
+    },
+    "urgentOverdue": {
+      "type": "json"
+    }
+  }
+}
