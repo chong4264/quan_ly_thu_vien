@@ -3,7 +3,8 @@ import { useToast } from '../../../context/ToastContext';
 
 export default function Section3() {
   const [q,setQ]=useState('');
-  const [gone]=useState(()=>new Set());
+  const [gone,setGone]=useState(()=>new Set());
+  const remove=(i)=>setGone((s)=>new Set(s).add(i));
   const match=(q,t)=>!q.trim()||t.includes(q.trim().toLowerCase());
   const toast=useToast();
   return (
