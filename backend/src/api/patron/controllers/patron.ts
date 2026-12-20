@@ -31,6 +31,22 @@ export default factories.createCoreController('api::patron.patron', ({ strapi })
     staff(ctx);
     ctx.body = await createPatronManagement(strapi).list(ctx.query);
   },
+  async staffStats(ctx) {
+    staff(ctx);
+    ctx.body = await createPatronManagement(strapi).stats();
+  },
+  async staffHistory(ctx) {
+    staff(ctx);
+    ctx.body = await createPatronManagement(strapi).history(ctx.params.documentId);
+  },
+  async staffBulkStatus(ctx) {
+    staff(ctx);
+    ctx.body = await createPatronManagement(strapi).bulkStatus(ctx.request.body);
+  },
+  async staffBulkRemind(ctx) {
+    staff(ctx);
+    ctx.body = await createPatronManagement(strapi).bulkRemind(ctx.request.body);
+  },
   async staffFind(ctx) {
     staff(ctx);
     ctx.body = await createPatronManagement(strapi).detail(ctx.params.documentId);
@@ -51,17 +67,6 @@ export default factories.createCoreController('api::patron.patron', ({ strapi })
   async staffDelete(ctx) {
     staff(ctx);
     ctx.body = await createPatronManagement(strapi).remove(ctx.params.documentId);
-  },
-  async staffToggleLock(ctx) {
-    staff(ctx);
-    const patron = await docs(strapi, UID.patron).findOne({ documentId: ctx.params.documentId });
-    if (!patron) return ctx.notFound('Không tìm thấy độc giả');
-    const nextStatus = patron.cardStatus === 'locked' ? 'active' : 'locked';
-    await docs(strapi, UID.patron).update({
-      documentId: patron.documentId,
-      data: { cardStatus: nextStatus },
-    });
-    ctx.body = { documentId: patron.documentId, cardStatus: nextStatus };
   },
   async lookup(ctx) {
     const { barcode, q } = ctx.query as { barcode?: string; q?: string };
