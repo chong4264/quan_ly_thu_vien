@@ -100,8 +100,21 @@ export function createPatronManagement(strapi: Core.Strapi) {
       const filters: any = {};
       if (q) filters.$or = ['fullName', 'studentCode', 'cardBarcode', 'email'].map((field) => ({ [field]: { $containsi: q } }));
       if (query.status) {
-        if (!statuses.includes(query.status)) fail('Bộ lọc trạng thái không hợp lệ');
-        filters.cardStatus = query.status;
+        if (query.status === 'overdue') {
+          const todayYmd = new Date().toISOString().slice(0, 10);
+          const overdueItems = await docs(strapi, UID.loanItem).findMany({
+            filters: { status: { $in: ['borrowing', 'overdue'] }, dueDate: { $lt: todayYmd } },
+            populate: { loan: { populate: { patron: { fields: ['documentId'] } } } },
+            limit: 1000,
+          });
+          const overdueIds = Array.from(
+            new Set(overdueItems.map((item: any) => item.loan?.patron?.documentId).filter(Boolean)),
+          );
+          filters.documentId = overdueIds.length ? { $in: overdueIds } : { $in: ['__none__'] };
+        } else {
+          if (!statuses.includes(query.status)) fail('Bộ lọc trạng thái không hợp lệ');
+          filters.cardStatus = query.status;
+        }
       }
       if (query.patronType) filters.patronType = { documentId: query.patronType };
       const total = await docs(strapi, UID.patron).count({ filters });
@@ -147,6 +160,92 @@ export function createPatronManagement(strapi: Core.Strapi) {
           : await docs(strapi, UID.patron).create({ data, populate: populated });
         return { data: patronAdminDto(result) };
       });
+    },
+    async stats() {
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+      const todayYmd = now.toISOString().slice(0, 10);
+      const [total, active, locked, expired, newThisMonth, overdueLoanItems] = await Promise.all([
+        docs(strapi, UID.patron).count({}),
+        docs(strapi, UID.patron).count({ filters: { cardStatus: 'active' } }),
+        docs(strapi, UID.patron).count({ filters: { cardStatus: 'locked' } }),
+        docs(strapi, UID.patron).count({ filters: { cardStatus: 'expired' } }),
+        docs(strapi, UID.patron).count({ filters: { createdAt: { $gte: monthStart } } }),
+        docs(strapi, UID.loanItem).findMany({
+          filters: { status: { $in: ['borrowing', 'overdue'] }, dueDate: { $lt: todayYmd } },
+          populate: { loan: { populate: { patron: { fields: ['documentId'] } } } },
+          limit: 1000,
+        }),
+      ]);
+      const overduePatronIds = new Set(
+        overdueLoanItems.map((item: any) => item.loan?.patron?.documentId).filter(Boolean),
+      );
+      return {
+        total,
+        active,
+        locked,
+        expired,
+        newThisMonth,
+        overduePatrons: overduePatronIds.size,
+        overdueItems: overdueLoanItems.length,
+      };
+    },
+    async history(documentId: string) {
+      const p = await find(documentId);
+      const state = await getPatronState(strapi, p);
+      const items = await docs(strapi, UID.loanItem).findMany({
+        filters: { loan: { patron: { documentId } } },
+        populate: {
+          loan: { fields: ['documentId', 'loanCode', 'borrowDate'] },
+          copy: { fields: ['documentId', 'barcode'], populate: { book: { fields: ['documentId', 'title', 'bookCode'] } } },
+        },
+        sort: ['createdAt:desc', 'id:desc'],
+        limit: 200,
+      });
+      return {
+        patron: { ...patronAdminDto(p), state },
+        data: items.map((item: any) => ({
+          documentId: item.documentId,
+          status: item.status,
+          borrowDate: item.loan?.borrowDate || item.createdAt,
+          dueDate: item.dueDate,
+          returnDate: item.returnDate || null,
+          fineAmount: item.fineAmount ?? 0,
+          loanCode: item.loan?.loanCode || null,
+          barcode: item.copy?.barcode || null,
+          bookTitle: item.copy?.book?.title || null,
+          bookCode: item.copy?.book?.bookCode || null,
+        })),
+      };
+    },
+    async bulkStatus(body: any) {
+      const ids = Array.isArray(body?.ids) ? body.ids.filter((id: any) => typeof id === 'string' && id.trim()) : [];
+      const cardStatus = body?.cardStatus;
+      if (!ids.length) fail('Vui lòng chọn ít nhất một độc giả');
+      if (!statuses.includes(cardStatus)) fail('Trạng thái thẻ không hợp lệ');
+      let updated = 0;
+      for (const documentId of ids) {
+        const existing = await docs(strapi, UID.patron).findOne({ documentId });
+        if (!existing) continue;
+        await docs(strapi, UID.patron).update({ documentId, data: { cardStatus } });
+        updated += 1;
+      }
+      return { updated };
+    },
+    async bulkRemind(body: any) {
+      const ids = Array.isArray(body?.ids) ? body.ids.filter((id: any) => typeof id === 'string' && id.trim()) : [];
+      if (!ids.length) fail('Vui lòng chọn ít nhất một độc giả');
+      const patrons = await docs(strapi, UID.patron).findMany({
+        filters: { documentId: { $in: ids } },
+        limit: ids.length,
+      });
+      const sent: string[] = [];
+      const failed: string[] = [];
+      for (const p of patrons) {
+        if (p.email) sent.push(p.documentId);
+        else failed.push(p.documentId);
+      }
+      return { sent, failed };
     },
     async remove(documentId: string) {
       return strapi.db.transaction(async ({ trx }) => {
